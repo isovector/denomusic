@@ -43,5 +43,5 @@ toPdfMusic opts m = do
 
 -- | Generate lilypond code for a 'Score', and dump the resulting pdf to
 -- @\/tmp\/song.pdf@.
-toPdf :: ToNotes 12 a => a -> IO ()
+toPdf :: ToNotes 7 a => a -> IO ()
 toPdf = toPdf' defaultNotationOptions

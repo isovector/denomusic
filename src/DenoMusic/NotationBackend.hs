@@ -14,7 +14,7 @@ module DenoMusic.NotationBackend
   , footer
   , pPrint
   , toPitch
-  , note12ToReg
+  , note7ToReg
   ) where
 
 import Data.Ratio (denominator)
@@ -56,10 +56,10 @@ data NotationOptions (n :: Nat) = NotationOptions
 data Staves (n :: Nat) where
   -- | A grand staff; notes are distributed between the upper and lower
   -- staves by @\\autoChange@.
-  PianoStaff :: Staves 12
+  PianoStaff :: Staves 7
   -- | A single staff, using whichever of treble or bass clef fits more
   -- notes within its lines.
-  DiatonicStaff :: Staves 12
+  DiatonicStaff :: Staves 7
   -- | A @\\finStaff@ for an @n@-note scale. Each scale degree occupies its
   -- own staff position, with degree 0 on the bottom line (written as @c'@).
   IntrinsicStaff :: KnownNat n => Staves n
@@ -71,7 +71,7 @@ isPianoStaff :: Staves n -> Bool
 isPianoStaff PianoStaff = True
 isPianoStaff _          = False
 
-defaultNotationOptions :: NotationOptions 12
+defaultNotationOptions :: NotationOptions 7
 defaultNotationOptions =
   NotationOptions
     { no_timesignature = Just ()
@@ -110,14 +110,30 @@ pitchClassToPitchAndAccidental As = (L.A, 1)
 pitchClassToPitchAndAccidental B  = (L.B, 0)
 pitchClassToPitchAndAccidental Bf = (L.B, -1)
 
--- | Spell a chromatic @'N.Note' 12@ (degree 0 is middle C) using sharps.
--- Accidentals are ignored, matching 'DenoMusic.Play.play'.
-note12ToReg :: N.Note 12 -> Reg PitchClass
-note12ToReg n =
-  let d = getDeg (N.noteDeg n)
-   in Reg (div d 12 + 4) (spelling !! mod d 12)
+-- | Spell a diatonic @'N.Note' 7@ (degree 0 is middle C). The degree picks the
+-- letter name and octave; a @12@-step accidental picks the alteration, so
+-- @stepIn \@12 (-1) 2@ is @Eb@ rather than @D#@. Alterations that
+-- 'PitchClass' can't express (double accidentals, @E#@, @Cb@, ...) fall back
+-- to a sharp spelling of the sounding pitch. Other accidentals are ignored.
+note7ToReg :: N.Note 7 -> Reg PitchClass
+note7ToReg (N.Note (Deg d) as) =
+  let (o, l) = divMod d 7
+      k      = IM.findWithDefault 0 12 (getAccidentals as)
+      nat    = naturals !! l
+      fallback =
+        let c = o * 12 + semis !! l + k
+         in Reg (div c 12 + 4) (chromatic !! mod c 12)
+   in case k of
+        0  -> Reg (o + 4) nat
+        1  | Just s <- lookup nat sharps -> Reg (o + 4) s
+        -1 | Just f <- lookup nat flats  -> Reg (o + 4) f
+        _  -> fallback
   where
-    spelling = [C, Cs, D, Ds, E, F, Fs, G, Gs, A, As, B]
+    naturals  = [C, D, E, F, G, A, B]
+    semis     = [0, 2, 4, 5, 7, 9, 11]
+    chromatic = [C, Cs, D, Ds, E, F, Fs, G, Gs, A, As, B]
+    sharps    = [(C, Cs), (D, Ds), (F, Fs), (G, Gs), (A, As)]
+    flats     = [(D, Df), (E, Ef), (G, Gf), (A, Af), (B, Bf)]
 
 
 --------------------------------------------------------------------------------
@@ -151,10 +167,11 @@ staffPitch PianoStaff     = chromaticStaffPitch
 staffPitch DiatonicStaff  = chromaticStaffPitch
 staffPitch IntrinsicStaff = intrinsicStaffPitch
 
-chromaticStaffPitch :: N.Note 12 -> StaffPitch
+chromaticStaffPitch :: N.Note 7 -> StaffPitch
 chromaticStaffPitch n =
-  let r@(Reg o pc) = note12ToReg n
-   in StaffPitch (toPitch r) (o * 12 + fromEnum pc) []
+  let r = note7ToReg n
+      p = toPitch r
+   in StaffPitch p (diatonicStepOf p) []
 
 -- | Degree @d@ sits @d@ staff steps above @c'@ (the bottom line of a
 -- @\\finStaff@). Accidentals are emitted as @\\acc@ annotations, which the

@@ -60,6 +60,11 @@ instance ToNotes 12 (Note 7) where
 instance ToNotes 12 (Note 3) where
   toNotes = fmap $ applyScale diatonic . applyScale triad
 
+-- | Respell chromatic notes diatonically, so they can be shown on the
+-- conventional (piano / diatonic) staves.
+instance ToNotes 7 (Note 12) where
+  toNotes = fmap $ applyScale (invertScale Nearest diatonic)
+
 instance ToNotes 7 (Note 3) where
   toNotes = fmap $ applyScale triad
 

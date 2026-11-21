@@ -1,5 +1,6 @@
 module Ex.BlogPost where
 
+import Data.Foldable
 import DenoMusic.Play
 import FRP
 import Music.Harmony
@@ -9,17 +10,11 @@ import DenoMusic.Notation
 
 motif3 :: Horizontal r () (Note 3) ()
 motif3 = do
-  hit (1/4) 0
-  hit (1/4) 1
-  hit (1/8) $ stepIn @7 1 1
-  hit (1/8) $ stepIn @12 (-1) 2
-  hit (1/4) $ 2
+  traverse_ (hit (1/4)) $ fmap fromIntegral [0..14]
 
 main :: IO ()
 main = do
-  toPdf' defaultNotationOptions {no_staves = DiatonicStaff} $ horizontal $ mapOut (applyScale triad) $ do
+  toPdf' defaultNotationOptions {no_staves = IntrinsicStaff @3} $ horizontal $ do
     motif3
-    mapOut (+1) motif3
-    mapOut (+2) motif3
 
 
