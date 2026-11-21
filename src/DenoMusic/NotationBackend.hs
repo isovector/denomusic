@@ -23,7 +23,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
 import Data.IntMap qualified as IM
 import Data.Lilypond
-import Data.List (groupBy, sortOn, unsnoc)
+import Data.List (groupBy, sort, sortOn, unsnoc)
 import Data.Maybe (isJust)
 import Data.Music.Lilypond.Pitch hiding (PitchName (..))
 import Data.Music.Lilypond.Pitch qualified as L
@@ -721,6 +721,7 @@ upStaff opts voices =
   New "Staff" (Just "up") $
     Simultaneous False $
       [ Command "accidentalStyle piano-cautionary"
+      , ottavationOrdinals
       ]
         <> zipWith (wrapVoice opts) [0 ..] voices
 
@@ -731,7 +732,23 @@ downStaff =
     Sequential
       [ Clef Bass
       , Command "accidentalStyle piano-cautionary"
+      , ottavationOrdinals
       ]
+
+-- | Label ottavas as @8va@, @15ma@ etc.
+ottavationOrdinals :: Score
+ottavationOrdinals = Raw $ unlines
+  [ "\\set Staff.ottavationMarkups = #(let"
+  , "    ((om (lambda (num suf)"
+  , "           (make-concat-markup"
+  , "             (list (make-general-align-markup Y DOWN num)"
+  , "                   (make-general-align-markup Y DOWN"
+  , "                     (make-fontsize-markup -2 suf)))))))"
+  , "  `((4 . ,(om \"29\" \"ma\")) (3 . ,(om \"22\" \"ma\"))"
+  , "    (2 . ,(om \"15\" \"ma\")) (1 . ,(om \"8\" \"va\"))"
+  , "    (-1 . ,(om \"8\" \"vb\")) (-2 . ,(om \"15\" \"mb\"))"
+  , "    (-3 . ,(om \"22\" \"mb\")) (-4 . ,(om \"29\" \"mb\"))))"
+  ]
 
 -- | A single staff holding every voice, beginning with the given clef command.
 singleStaff :: NotationOptions n -> Score -> [Score] -> Score
@@ -776,13 +793,67 @@ chooseClef voices =
 -- Note that ottava is a staff-wide setting, so overlapping runs in different
 -- voices of one staff will fight with one another.
 finOttavas :: Int -> [Span] -> [Span]
-finOttavas n spans = emit 0 spans smoothed
+finOttavas n =
+  -- Staff lines sit on even degrees 0, 2, .., top.
+  let top = 2 * (n `div` 2 + 1)
+      c   = fromIntegral top / 2
+   in insertOttavas OttavaStaff
+        { os_period = n
+        , os_bottom = 0
+        , os_top    = top
+        , os_centerLo = c
+        , os_centerHi = c
+        , os_ledger = 3 -- four ledger lines, two degrees apart
+        , os_range  = (minBound, maxBound)
+        , os_render = \k -> "\\finOttava #" <> show n <> " #" <> show k
+        }
+
+-- | Insert regular @\\ottava@s on a conventional staff (or pair of staves,
+-- for the piano). Heights are diatonic steps as from 'chromaticStaffPitch'.
+-- Shifts are limited to two octaves either way (15ma / 15mb).
+stdOttavas :: (Int, Int) -> (Int, Int) -> [Span] -> [Span]
+stdOttavas (lo, _) (_, hi) =
+  insertOttavas OttavaStaff
+    { os_period   = 7
+    , os_bottom   = lo
+    , os_top      = hi
+    -- Aim for the outer lines rather than the middle, so we use the smallest
+    -- shift that brings the music back near the staff.
+    , os_centerLo = fromIntegral lo
+    , os_centerHi = fromIntegral hi
+    , os_ledger   = 6 -- three ledger lines
+    , os_range    = (-2, 2)
+    , os_render   = \k -> "\\ottava #" <> show k
+    }
+
+-- | Staff geometry for 'insertOttavas', in units of 'sp_height'.
+data OttavaStaff = OttavaStaff
+  { os_period   :: Int
+    -- ^ Height of one octave shift.
+  , os_bottom   :: Int
+    -- ^ Bottom line.
+  , os_top      :: Int
+    -- ^ Top line.
+  , os_centerLo :: Double
+    -- ^ Where downward-shifted music should be recentered to.
+  , os_centerHi :: Double
+    -- ^ Where upward-shifted music should be recentered to.
+  , os_ledger   :: Int
+    -- ^ How far past the outer lines a note may sit before needing a shift.
+  , os_range    :: (Int, Int)
+    -- ^ Allowed shifts.
+  , os_render   :: Int -> String
+    -- ^ The lilypond command for a given shift.
+  }
+
+insertOttavas :: OttavaStaff -> [Span] -> [Span]
+insertOttavas os spans = emit 0 spans smoothed
   where
-    -- Staff lines sit on even degrees 0, 2, .., top.
-    top    = 2 * (n `div` 2 + 1)
-    center = fromIntegral top / 2 :: Double
-    ledger = 3 -- four ledger lines, two degrees apart
-    minRun = 4
+    n      = os_period os
+    top    = os_top os
+    ledger = os_ledger os
+    (minK, maxK) = os_range os
+    minRun = 3
 
     heights s = case spanBody s of
       Notes _ ps@(_ : _) -> Just (fmap sp_height ps)
@@ -792,33 +863,117 @@ finOttavas n spans = emit 0 spans smoothed
     -- both sides at once can't be fixed by an ottava, so they stay at 0.
     ideal hs =
       let above = any (>= top + ledger) hs
-          below = any (<= negate ledger) hs
-          mid   = fromIntegral (minimum hs + maximum hs) / 2
-          k     = round ((mid - center) / fromIntegral n) :: Int
-       in if | above && not below -> max 1 k
-             | below && not above -> min (-1) k
+          below = any (<= os_bottom os - ledger) hs
+          mid   = fromIntegral (minimum hs + maximum hs) / 2 :: Double
+          k c   = round ((mid - c) / fromIntegral n) :: Int
+          clamp = max minK . min maxK
+       in if | above && not below -> clamp (max 1 (k (os_centerHi os)))
+             | below && not above -> clamp (min (-1) (k (os_centerLo os)))
              | otherwise          -> 0
 
-    noteShifts = [ideal hs | Just hs <- fmap heights spans]
+    noteShifts = growRuns [ideal hs | Just hs <- fmap heights spans]
+
+    -- How far a note or chord sits past the outer lines: positive above,
+    -- negative below, 0 if on the staff (or spread across both sides).
+    offStaff hs =
+      let up = maximum hs - top
+          dn = os_bottom os - minimum hs
+       in if | up > 0 && dn <= 0 -> up
+             | dn > 0 && up <= 0 -> negate dn
+             | otherwise         -> 0
+
+    offs = [offStaff hs | Just hs <- fmap heights spans]
+
+    -- A nonzero run shorter than 'minRun' grows into neighbouring unshifted
+    -- notes on the same side of the staff (deepest neighbour first), so long
+    -- as the run as a whole still averages at least 'ledger' off the staff.
+    -- This judges a passage by its average depth, not note by note.
+    growRuns :: [Int] -> [Int]
+    growRuns ks0 = foldl tryGrow ks0 shortRuns
+      where
+        len = length ks0
+        offAt i = offs !! i
+        shortRuns =
+          [ (i, i + length g - 1, k)
+          | (i, g@(k : _)) <- runsFrom 0 (groupBy (==) ks0)
+          , k /= 0
+          , length g < minRun
+          ]
+        runsFrom _ [] = []
+        runsFrom i (g : gs) = (i, g) : runsFrom (i + length g) gs
+
+        tryGrow ks (lo0, hi0, k) =
+          let ok i = i >= 0 && i < len && ks !! i == 0
+                && signum (offAt i) == signum k
+              go lo hi
+                | hi - lo + 1 >= minRun = (lo, hi)
+                | otherwise =
+                    case filter (ok . fst)
+                           [(lo - 1, (lo - 1, hi)), (hi + 1, (lo, hi + 1))] of
+                      [] -> (lo, hi)
+                      cs ->
+                        let (_, (lo', hi')) =
+                              last (sortOn (abs . offAt . fst) cs)
+                         in go lo' hi'
+              (lo, hi) = go lo0 hi0
+              size  = hi - lo + 1
+              depth = sum [abs (offAt i) | i <- [lo .. hi]]
+           in if size >= minRun && depth >= ledger * size
+                then [if lo <= i && i <= hi then k else x | (i, x) <- zip [0 ..] ks]
+                else ks
 
     -- Smooth the per-note shifts so every nonzero run is at least 'minRun'
     -- notes long.
-    smoothed = concat (absorb 0 (groupBy (==) noteShifts))
+    -- Work one same-direction block at a time: a block too short overall is
+    -- dropped to 0; otherwise its short sub-runs are absorbed into a
+    -- neighbouring sub-run (preferring the previous one).
+    smoothed =
+      concatMap smoothBlock $
+        groupBy (\a b -> signum a == signum b) noteShifts
 
-    absorb :: Int -> [[Int]] -> [[Int]]
-    absorb _ [] = []
-    absorb _ ([] : rs) = absorb 0 rs
-    absorb prev (r@(k : _) : rs)
-      | k == 0 || length r >= minRun = r : absorb k rs
+    smoothBlock :: [Int] -> [Int]
+    smoothBlock blk@(k : _)
+      | k == 0               = blk
+      | length blk < minRun  = fmap (const 0) blk
+      | otherwise            = fixShort Nothing stretches
+      where
+        -- Alternate between long runs (kept as-is) and stretches of
+        -- consecutive short runs (concatenated).
+        stretches =
+          fmap concat $
+            groupBy (\a b -> isLong a == isLong b) (groupBy (==) blk)
+    smoothBlock [] = []
+
+    isLong r = length r >= minRun
+
+    -- A short stretch too small to stand alone joins a neighbouring long
+    -- run (preferring the previous one). A longer stretch is re-cut into
+    -- as many 'minRun'-sized chunks as fit, each taking its median shift,
+    -- so a steadily climbing passage still steps through octaves.
+    fixShort :: Maybe Int -> [[Int]] -> [Int]
+    fixShort _ [] = []
+    fixShort prev (s@(k : _) : rest)
+      | isLong s && all (== k) s = s <> fixShort (Just k) rest
+      | length s < minRun =
+          let k' = case (prev, rest) of
+                (Just p, _)         -> p
+                (_, (n : _) : _)    -> n
+                _                   -> k
+           in fmap (const k') s <> fixShort (Just k') rest
       | otherwise =
-          let next = case rs of
-                (r'@(k'' : _) : _) | length r' >= minRun -> k''
-                _                                        -> 0
-              sameSign x = x /= 0 && signum x == signum k
-              k' | sameSign prev = prev
-                 | sameSign next = next
-                 | otherwise     = 0
-           in fmap (const k') r : absorb k' rs
+          let out = concatMap (\c -> fmap (const (median c)) c) (chunks s)
+           in out <> fixShort (Just (last out)) rest
+    fixShort prev ([] : rest) = fixShort prev rest
+
+    chunks s =
+      let c = length s `div` minRun
+          (q, r) = length s `divMod` c
+          sizes = replicate r (q + 1) <> replicate (c - r) q
+          go [] _ = []
+          go (z : zs) xs = let (a, b) = splitAt z xs in a : go zs b
+       in go sizes s
+
+    median c = sort c !! (length c `div` 2)
 
     -- Walk the spans alongside the smoothed per-note shifts, emitting an
     -- ottava change whenever the shift changes, and closing any open ottava
@@ -834,7 +989,7 @@ finOttavas n spans = emit 0 spans smoothed
 
     ottava t k =
       Span t t $ Control $
-        Raw $ "\\finOttava #" <> show n <> " #" <> show k
+        Raw $ os_render os k
 
 makeScore :: forall n. NotationOptions n -> E.Music (N.Note n) -> Score
 makeScore opts music =
@@ -842,17 +997,27 @@ makeScore opts music =
     PianoStaff ->
       New "PianoStaff" Nothing $
         Simultaneous False
-          [ upStaff opts scores
+          [ upStaff opts $
+              fmap (spansToScore opts . stdOttavas bassRange trebleRange)
+                sharedVoices
           , downStaff
           ]
     DiatonicStaff ->
-      singleStaff opts (Clef (chooseClef sharedVoices)) scores
+      let clef = chooseClef sharedVoices
+          range = case clef of
+            Bass -> bassRange
+            _    -> trebleRange
+       in singleStaff opts (Sequential [Clef clef, ottavationOrdinals]) $
+            fmap (spansToScore opts . stdOttavas range range) sharedVoices
     IntrinsicStaff ->
       let size = fromInteger (natVal (Proxy @n))
        in singleStaff opts (Command "intrinsicClef") $
             fmap (spansToScore opts . finOttavas size) sharedVoices
   where
-    scores = fmap (spansToScore opts) sharedVoices
+    -- Outer lines, as diatonic steps: G2..A3 and E4..F5.
+    bassRange, trebleRange :: (Int, Int)
+    bassRange   = (18, 26)
+    trebleRange = (30, 38)
     sharedVoices =
       shareRests $
         fmap normalizeVoice $

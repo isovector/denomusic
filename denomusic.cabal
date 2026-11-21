@@ -37,6 +37,7 @@ library
       DenoMusic.ToNotes
       DenoMusic.Types
       Ex.AutomaticVoiceLeading
+      Ex.BlogPost
       Ex.DyadExpansion
       Ex.Rhythm
       Ex.Tintinnabuli
