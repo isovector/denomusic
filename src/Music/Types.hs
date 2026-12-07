@@ -164,13 +164,21 @@ rest t = Horizontal $ const $ cont $ switch $ do
   ea <- at t ()
   pure (HState (error "impossible: rest can't be sampled") NoEvent stop, ea)
 
-
 unsafeRunHorizontal :: Horizontal r i o a -> (a -> SF i o) -> SF i (HState o)
 unsafeRunHorizontal (Horizontal f) k =
   runCont (f id) $ \a -> do
     stop <- at 0 ()
     o <- k a
     pure $ HState o NoEvent stop
+
+getHState :: Horizontal r i x a -> SF i (HState ())
+getHState h
+  = fmap void
+  $ unsafeRunHorizontal h
+  $ const
+  $ pure
+  $ error "impossible: horizontal sampled too late"
+
 
 switchHorizontal :: (forall r. Horizontal r i o a) -> (a -> SF i o) -> SF i (HState o)
 switchHorizontal h = unsafeRunHorizontal h
