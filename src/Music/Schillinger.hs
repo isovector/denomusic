@@ -1,6 +1,13 @@
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
-module Music.Schillinger where
+module Music.Schillinger
+  ( sync
+  , sync'
+  , binSync
+  , fraction
+  , lcmRat
+  , gcdRat
+  ) where
 
 import Data.Foldable
 import Data.Ord
@@ -8,22 +15,9 @@ import Data.Ratio
 import Data.Semigroup
 import Data.Traversable
 import Data.Vec qualified as V
-import DenoMusic.Notation
-import DenoMusic.Play
 import FRP hiding (duration)
 import Music.Types hiding (hit, rest)
 import Music.Types2
-
-
-main :: IO ()
-main = do
-  let s = fmap (const $ id @(Note 7) 2) $
-            scale 0.25 $
-              fraction @_ @()
-                (hit 1.5 <> rest 1.5)
-                (hit 2 <> rest 1 <> hit 1)
-  toPdf' defaultNotationOptions s
-  play s
 
 
 lcmRat :: Rational -> Rational -> Rational
