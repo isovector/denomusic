@@ -19,6 +19,7 @@ import FRP (stretchS)
 import FRP.Types
 import Music.Harmony
 import Music.Types
+import Music.Types2
 
 
 -- | Things which can be notated as music in an @n@-note scale.
@@ -97,6 +98,9 @@ instance (KnownNat v, ToNotes n a) => ToNotes n (Vertical v a) where
 
 instance ToNotes n (SF i (Event (Span o))) => ToNotes n (Horizontal r i o a) where
   toNotes = bindMusic $ \dur -> noteAt @n dur . horizontal
+
+instance ToNotes n (SF x (Event (Span a))) => ToNotes n (MusicF x a) where
+  toNotes = bindMusic $ \dur m -> noteAt @n dur $ getMusic m
 
 instance ToNotes n o => ToNotes n (Signal (Event o)) where
   toNotes = bindMusic $ \dur v ->
