@@ -10,7 +10,7 @@ module Music.Harmony
   ) where
 
 import Data.Functor
-import Control.Lens ((+~), (&), view, (-~), (.~))
+import Control.Lens ((+~), (&), view, (-~), (.~), from)
 import Data.Bool
 import Data.Fin (knownInduction, Induction)
 import Data.Foldable
@@ -232,4 +232,13 @@ chordalSteps n = VoiceLeading $
 scaleSteps :: (Functor f) => Int -> VoiceLeading f s
 scaleSteps (fromIntegral -> n) = VoiceLeading $
   iso (fmap (+ n)) (fmap $ subtract n)
+
+reMap :: Functor f => Scale m n -> Iso' (f (Note m)) (f (Note n))
+reMap sc = iso (fmap (applyScale sc)) (fmap $ applyScale $ invertScale Nearest sc)
+
+reScale :: forall f m n. Functor f => Scale m n -> VoiceLeading f m -> VoiceLeading f n
+reScale sc (VoiceLeading f) = VoiceLeading $ from z . cloneIso f . z
+  where
+    z :: Iso' (f (Note m)) (f (Note n))
+    z = reMap @f sc
 
