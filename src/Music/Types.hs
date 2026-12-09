@@ -35,9 +35,11 @@ dropShorterThan dt = evByEv $ \(t, a) (t', _) ->
     True -> pure (t, a)
     False -> mempty
 
+liftSF :: SF a b -> MusicF a b
+liftSF = MusicF . pure
 
-clampOctave :: forall s. KnownNat s => (Note s, Note s) -> Time -> SF (Event (Note s)) (Event (Note s))
-clampOctave (lo, hi) dt = proc e -> do
+clampOctave :: forall s. KnownNat s => (Note s, Note s) -> Time -> MusicF (Attacks (Note s)) (Attacks (Note s))
+clampOctave (lo, hi) dt = liftSF $ proc (Attacks e rel) -> do
   let sz = max 1 $ round @Double @Int $ fromIntegral (getDeg $ noteDeg hi - noteDeg lo) / scaleSize @s
   t <- localTime -< ()
   ef <- futureE -< e
@@ -56,7 +58,7 @@ clampOctave (lo, hi) dt = proc e -> do
                 | otherwise              = oprev
           (o, addOctave o n)
         e' = fmap snd eo
-  returnA -< e'
+  returnA -< Attacks e' rel
 
 
 -- | Annotate each event with every input event strictly after it (lazily).
