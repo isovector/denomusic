@@ -40,12 +40,17 @@ newtype MusicF a b = MusicF
   deriving (Functor, Applicative)
     via StaticArrow ((,) Duration) SF a
 
-instance b ~ Attacks x => Semigroup (MusicF a b) where
+-- | Sequential concatenation; @m1 <> m2@ runs @m1@ for @duration m1@ before
+-- switching to @m2@.
+instance Semigroup (MusicF a b) where
   MusicF (Duration t1, m1) <> MusicF (Duration t2, m2) = MusicF
     ( Duration (t1 + t2)
     , flip switch (const m2) $ liftA2 (,) m1 $ at t1 ()
     )
 
+-- | This instance is hardcoded over 'Attacks' since that ensures we have
+-- a unit without requiring any additional structure on @b@ (many musical ideas
+-- are not themselves monoids!)
 instance b ~ Attacks x => Monoid (MusicF a b) where
   mempty = pure $ Attacks NoEvent NoEvent
 
