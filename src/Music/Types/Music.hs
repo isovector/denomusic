@@ -42,6 +42,9 @@ instance Semigroup (MusicF a b) where
     , flip switch (const m2) $ liftA2 (,) m1 $ at t1 ()
     )
 
+instance Monoid b => Monoid (MusicF a b) where
+  mempty = pure mempty
+
 
 type Music a = forall x. MusicF x a
 
@@ -66,4 +69,17 @@ getMusic :: MusicF x a -> SF x (Event (Span a))
 getMusic m = proc x -> do
   (a, ats) <- snd $ unMusicF m -< (x, mempty)
   spanning -< (a <$ a_attacks ats, a_releases ats)
+
+
+fresh :: MusicF x a -> MusicF x a
+fresh (MusicF (d, sf)) = MusicF $ (d,) $ proc (a, as) -> do
+  (b, _) <- sf -< (a, mempty)
+  returnA -< (b, as)
+
+
+preserve :: MusicF x a -> MusicF x a
+preserve (MusicF (d, sf)) = MusicF $ (d,) $ proc (a, as) -> do
+  (b, _) <- sf -< (a, as)
+  returnA -< (b, as)
+
 

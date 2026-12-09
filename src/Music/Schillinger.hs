@@ -16,9 +16,8 @@ import Data.Semigroup
 import Data.Traversable
 import Data.Vec qualified as V
 import FRP hiding (duration)
-import Music.Types hiding (hit, rest)
-import Music.Types.Music
 import Music.Primitives
+import Music.Types
 
 
 lcmRat :: Rational -> Rational -> Rational
