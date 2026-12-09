@@ -5,10 +5,10 @@ import FRP
 
 
 note :: Time -> a -> Music a
-note t a = MusicF $ (Duration t,) $ proc _ -> do
+note t a = MusicF $ (Duration t,) $ proc (_, as) -> do
   att <- at 0 ()
   rel <- at t ()
-  returnA -< (a, Attacks att rel)
+  returnA -< (a, Attacks att rel <> as)
 
 
 hit :: Time -> Music ()
@@ -16,9 +16,9 @@ hit = flip note ()
 
 
 rest :: Monoid a => Time -> Music a
-rest t = MusicF $ (Duration t,) $ proc _ -> do
+rest t = MusicF $ (Duration t,) $ proc (_, as) -> do
   rel <- at 0 ()
-  returnA -< (mempty, Attacks NoEvent rel)
+  returnA -< (mempty, Attacks NoEvent rel <> as)
 
 
 duration :: MusicF a b -> Time

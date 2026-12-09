@@ -2,13 +2,13 @@
 
 module Music.Types.Music where
 
+import Control.Arrow.Transformer.State
 import Control.Arrow.Transformer.Static
-import Control.Arrow.Transformer.Writer
 import Control.Category (Category)
+import Data.Maybe
 import Data.Semigroup
 import FRP hiding (duration)
 import GHC.Generics
-import Data.Maybe
 
 
 newtype Duration = Duration
@@ -29,12 +29,12 @@ data Attacks a = Attacks
 
 
 newtype MusicF a b = MusicF
-  { unMusicF :: (Duration, SF a (b, Attacks ()))
+  { unMusicF :: (Duration, SF (a, Attacks ()) (b, Attacks ()))
   }
   deriving (Category, Arrow, ArrowLoop)
-    via StaticArrow ((,) Duration) (WriterArrow (Attacks ()) SF)
+    via StaticArrow ((,) Duration) (StateArrow (Attacks ()) SF)
   deriving (Functor, Applicative)
-    via StaticArrow ((,) Duration) (WriterArrow (Attacks ()) SF) a
+    via StaticArrow ((,) Duration) (StateArrow (Attacks ()) SF) a
 
 instance Semigroup (MusicF a b) where
   MusicF (Duration t1, m1) <> MusicF (Duration t2, m2) = MusicF
@@ -64,6 +64,6 @@ spanning = proc (a, end) ->
 
 getMusic :: MusicF x a -> SF x (Event (Span a))
 getMusic m = proc x -> do
-  (a, ats) <- snd $ unMusicF m -< x
+  (a, ats) <- snd $ unMusicF m -< (x, mempty)
   spanning -< (a <$ a_attacks ats, a_releases ats)
 
