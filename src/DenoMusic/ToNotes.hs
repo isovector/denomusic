@@ -95,8 +95,16 @@ instance {-# OVERLAPPABLE #-} (ToNotes n a, ToNotes n b) => ToNotes n (a, b) whe
 instance (KnownNat v, ToNotes n a) => ToNotes n (Vertical v a) where
   toNotes = toNotes @n . fmap toList
 
-instance (x ~ (), ToNotes n (SF x (Event (Span a)))) => ToNotes n (MusicF x a) where
+instance ( x ~ ()
+         , ToNotes n (SF x (Event (Span b)))
+         ) => ToNotes n (MusicF x (Attacks b)) where
   toNotes = bindMusic $ \dur m -> noteAt @n dur $ getMusic m
+
+
+instance ( ToNotes n (Vertical v (MusicF x b))
+         , KnownNat v
+         ) => ToNotes n (MusicF x (Vertical v b)) where
+  toNotes = bindMusic $ \dur -> noteAt @n dur . distribute
 
 instance ToNotes n o => ToNotes n (Signal (Event o)) where
   toNotes = bindMusic $ \dur v ->

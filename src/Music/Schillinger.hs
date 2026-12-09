@@ -1,5 +1,3 @@
-{-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
-
 module Music.Schillinger
   ( sync
   , sync'
@@ -32,19 +30,21 @@ gcdRat x y
   % lcm (denominator x) (denominator y)
 
 
-sync' :: [MusicF x a] -> MusicF x [a]
-sync' [] = pure []
+sync' :: [MusicF x (Attacks a)] -> MusicF x [Attacks a]
 sync' ms = do
-  let z = foldr1 lcmRat $ fmap (unTime . duration) ms
+  let z = foldr lcmRat 1 $ fmap (unTime . duration) ms
   for ms $ \m -> stimes (round @_ @Int $ z / (unTime $ duration m)) m
 
 
-sync :: KnownNat n => Vec n (MusicF x a) -> MusicF x (Vec n a)
+sync :: KnownNat n => Vec n (MusicF x (Attacks a)) -> MusicF x (Vec n (Attacks a))
 sync = fmap V.unsafeFromList . sync' . V.toList
 
 
-binSync :: MusicF x a -> MusicF x a -> MusicF x (a, a)
-binSync fa fb = fmap (\(a :> b :> Nil) -> (a, b)) $ sync (fa :> fb :> Nil)
+binSync
+    :: MusicF x (Attacks a)
+    -> MusicF x (Attacks a)
+    -> MusicF x (Attacks a)
+binSync fa fb = fmap asum $ sync (fa :> fb :> Nil)
 
 
 minMaxBy :: (a -> a -> Ordering) -> a -> a -> (a, a)
@@ -54,7 +54,7 @@ minMaxBy cmp a1 a2 =
     _ -> (a2, a1)
 
 
-fraction :: Monoid a => MusicF x a -> MusicF x a -> MusicF x a
+fraction :: MusicF x (Attacks a) -> MusicF x (Attacks a) -> MusicF x (Attacks a)
 fraction m1 m2 = do
   let (b, a) = minMaxBy (comparing duration) m1 m2
       da = unTime $ duration a
@@ -62,7 +62,7 @@ fraction m1 m2 = do
       u = 1 % lcm (denominator da) (denominator db)
       m = numerator $ da / u
       n = numerator $ db / u
-  fmap fold $ sequenceA $ stimes m a : do
+  fmap asum $ sequenceA $ stimes m a : do
     x <- [0 .. m - n]
     pure $ rest (Time da * fromIntegral x) <> stimes m b
 

@@ -4,28 +4,25 @@ import Music.Types.Music
 import FRP
 
 
-note :: Time -> a -> Music a
-note t a = MusicF $ (Duration t,) $ proc (_, as) -> do
+note :: Time -> a -> Music (Attacks a)
+note t a = proc _ -> use t -< a
+
+
+use :: Time -> MusicF a (Attacks a)
+use t = MusicF $ (Duration t,) $ proc a -> do
   att <- at 0 ()
   rel <- at t ()
-  returnA -< (a, Attacks att rel <> as)
+  returnA -< Attacks (a <$ att) rel
 
 
-use :: Time -> MusicF a a
-use t = MusicF $ (Duration t,) $ proc (a, as) -> do
-  att <- at 0 ()
-  rel <- at t ()
-  returnA -< (a, Attacks att rel <> as)
-
-
-hit :: Time -> Music ()
+hit :: Time -> Music (Attacks ())
 hit = flip note ()
 
 
-rest :: Monoid a => Time -> Music a
-rest t = MusicF $ (Duration t,) $ proc (_, as) -> do
+rest :: Time -> Music (Attacks a)
+rest t = MusicF $ (Duration t,) $ proc _ -> do
   rel <- at 0 ()
-  returnA -< (mempty, Attacks NoEvent rel <> as)
+  returnA -< Attacks NoEvent rel
 
 
 duration :: MusicF a b -> Time
@@ -35,4 +32,10 @@ duration = unDuration . fst . unMusicF
 scale :: Rational -> MusicF x a -> MusicF x a
 scale t (MusicF (Duration d, sf)) =
   MusicF (Duration (d * Time t), stretch t sf)
+
+
+holdM :: Monoid a => MusicF (Attacks a) a
+holdM = MusicF $ pure $ proc x -> do
+  a <- hold mempty <<< accum mempty -< fmap (<>) $ a_attacks x
+  returnA -< a
 
