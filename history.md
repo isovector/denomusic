@@ -227,7 +227,7 @@ This has survived to HEAD. Additions since then:
 `HState` holds the output plus start and stop events. `Timed` was renamed to
 `Span` (`c61f4c5`).
 
-### 17. `MusicF` (latest) — `7fc1aea` (`Music/Types2.hs`)
+### 17. `MusicF` — `7fc1aea` (`Music/Types2.hs`)
 
 ```haskell
 newtype MusicF a b = MusicF { unMusicF :: (Duration, SF a (b, Attacks ())) }
@@ -238,6 +238,41 @@ type Music a = forall x. MusicF x a
 
 This is a static duration paired with a signal function that writes attack and
 release events. `getMusic` turns it into `SF x (Event (Span a))`.
+
+In `0a83911` it moved to `Music/Types/Music.hs`. In `18f0533` the
+`Horizontal` layer (and `Ex/BlogPost.hs`, `Ex/Tintinnabuli.hs`) was removed,
+so `MusicF` became the only sequencing representation.
+
+### 18. `MusicF` with `State` — `5590eb7`
+
+```haskell
+newtype MusicF a b = MusicF
+  { unMusicF :: (Duration, SF (a, Attacks ()) (b, Attacks ())) }
+  -- via StaticArrow ((,) Duration) (StateArrow (Attacks ()) SF)
+```
+
+The writer became a state, so a piece could read incoming attacks. `fresh`
+and `preserve` controlled whether the state was passed through.
+
+### 19. `MusicF` as plain `SF` (latest) — `af18acf`
+
+```haskell
+newtype MusicF a b = MusicF { unMusicF :: (Duration, SF a b) }
+  -- via StaticArrow ((,) Duration) SF
+instance b ~ Attacks x => Semigroup (MusicF a b)
+instance Alternative Attacks
+getMusic :: MusicF x (Attacks a) -> SF x (Event (Span a))
+```
+
+The arrow transformer is gone. The threaded `Attacks` state caused spooky
+action at a distance: any piece could see, and change, attacks it had not
+produced, so the rhythm of one part leaked into unrelated parts. `Attacks`
+now lives in the output type (`Attacks a` carries both attack payloads and
+releases), so each piece's rhythm is just its own value.
+
+The `Semigroup`/`Monoid` instances are now over `Attacks x` (via
+`b ~ Attacks x`), not `Monoid b`. Rhythm generators can still be multiplied
+out, and `MusicF` is a monoid without needing a `Monoid` on the payload type.
 
 ---
 
@@ -260,4 +295,5 @@ release events. `getMusic` turns it into `SF x (Event (Span a))`.
   1. RWS monad (era 3).
   2. `Cont (SF i o)` (`Seq`).
   3. A CPS `Horizontal` / `Yo`.
-  4. The arrow-based `MusicF` (current).
+  4. The arrow-based `MusicF`: writer (`7fc1aea`), then state (`5590eb7`),
+     then a plain `SF` producing `Attacks` (`af18acf`, current).
