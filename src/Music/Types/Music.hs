@@ -1,6 +1,6 @@
 {-# LANGUAGE DeepSubsumption #-}
 
-module Music.Types2 where
+module Music.Types.Music where
 
 import Control.Arrow.Transformer.Static
 import Control.Arrow.Transformer.Writer
@@ -8,7 +8,7 @@ import Control.Category (Category)
 import Data.Semigroup
 import FRP hiding (duration)
 import GHC.Generics
-import Music.Types (spanning)
+import Data.Maybe
 
 
 newtype Duration = Duration
@@ -46,34 +46,24 @@ instance Semigroup (MusicF a b) where
 type Music a = forall x. MusicF x a
 
 
+-- | Add a duration for each event that lasts until the next clocked time
+-- (regardless of whether that clocked time is 'Event' or 'NoEvent'.)
+spanning :: SF (Event a, Event ()) (Event (Span a))
+spanning = proc (a, end) ->
+  ev2ev
+    (\es -> catMaybes
+      $ zipWith
+          (\(t1, ema) (t2, _) -> case ema of
+            Just a -> Just (t1, Span (t2 - t1) a)
+            Nothing -> Nothing
+          )
+          es
+      $ drop 1 es
+    ) -< fmap Just a <|> Nothing <$ end
+
+
 getMusic :: MusicF x a -> SF x (Event (Span a))
 getMusic m = proc x -> do
   (a, ats) <- snd $ unMusicF m -< x
-  spanning -< (a_releases ats, a <$ a_attacks ats)
-
-
-note :: Time -> a -> Music a
-note t a = MusicF $ (Duration t,) $ proc _ -> do
-  att <- at 0 ()
-  rel <- at t ()
-  returnA -< (a, Attacks att rel)
-
-
-hit :: Time -> Music ()
-hit = flip note ()
-
-
-rest :: Monoid a => Time -> Music a
-rest t = MusicF $ (Duration t,) $ proc _ -> do
-  rel <- at 0 ()
-  returnA -< (mempty, Attacks NoEvent rel)
-
-
-duration :: MusicF a b -> Time
-duration = unDuration . fst . unMusicF
-
-
-scale :: Rational -> MusicF x a -> MusicF x a
-scale t (MusicF (Duration d, sf)) =
-  MusicF (Duration (d * Time t), stretch t sf)
+  spanning -< (a <$ a_attacks ats, a_releases ats)
 

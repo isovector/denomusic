@@ -17,7 +17,8 @@ import Data.Traversable
 import Data.Vec qualified as V
 import FRP hiding (duration)
 import Music.Types hiding (hit, rest)
-import Music.Types2
+import Music.Types.Music
+import Music.Primitives
 
 
 lcmRat :: Rational -> Rational -> Rational

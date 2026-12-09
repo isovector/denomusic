@@ -19,7 +19,7 @@ import FRP (stretchS)
 import FRP.Types
 import Music.Harmony
 import Music.Types
-import Music.Types2
+import Music.Types.Music
 
 
 -- | Things which can be notated as music in an @n@-note scale.

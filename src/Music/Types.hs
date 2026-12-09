@@ -31,6 +31,7 @@ import Music.Harmony
 import Music.Types.Deg
 import Music.Types.Note
 import Music.Types.Accidentals
+import Music.Types.Music (spanning)
 import Music.Types.Scale
 import Music.Types.Vertical
 import Prelude hiding (id, (.))
@@ -45,22 +46,6 @@ divModNote (Note d as)
 
 undivModNote :: forall n. KnownNat n => Reg (Note n) -> Note n
 undivModNote (Reg n d) = d + fromIntegral (n * scaleSize @n)
-
-
--- | Add a duration for each event that lasts until the next clocked time
--- (regardless of whether that clocked time is 'Event' or 'NoEvent'.)
-spanning :: SF (Event (), Event a) (Event (Span a))
-spanning = proc (end, a) ->
-  ev2ev
-    (\es -> catMaybes
-      $ zipWith
-          (\(t1, ema) (t2, _) -> case ema of
-            Just a -> Just (t1, Span (t2 - t1) a)
-            Nothing -> Nothing
-          )
-          es
-      $ drop 1 es
-    ) -< fmap Just a <|> Nothing <$ end
 
 
 latestOf :: SF (Event a) (Event a)
@@ -194,7 +179,7 @@ horizontal h = proc i -> do
          $ pure
          $ error "impossible: horizontal sampled too late"
     -< i
-  spanning -< (stops, o <$ starts)
+  spanning -< (o <$ starts, stops)
 
 mapOut :: (o -> o') -> Horizontal r i o a -> Horizontal r i o' a
 mapOut = flip bimap id

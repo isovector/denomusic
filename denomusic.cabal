@@ -49,12 +49,16 @@ library
       FRP.Types.Signal
       FRP.Types.Time
       Music.Beat
+      Music.Continuity
       Music.Extra
       Music.Harmony
+      Music.Primitives
+      Music.Schillinger
       Music.TimeSig
       Music.Types
       Music.Types.Accidentals
       Music.Types.Deg
+      Music.Types.Music
       Music.Types.Note
       Music.Types.Rhythm
       Music.Types.Scale
@@ -75,6 +79,7 @@ library
       TypeFamilies
       ViewPatterns
       OverloadedLabels
+      DeepSubsumption
   ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wpartial-fields -Wredundant-constraints -Wno-type-defaults -fplugin GHC.TypeLits.Normalise -fplugin GHC.TypeLits.KnownNat.Solver -F -pgmF=proc-unit-pp
   build-tool-depends:
       proc-unit-pp:proc-unit-pp
@@ -137,6 +142,7 @@ test-suite tests
       TypeFamilies
       ViewPatterns
       OverloadedLabels
+      DeepSubsumption
   ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wpartial-fields -Wredundant-constraints -Wno-type-defaults -fplugin GHC.TypeLits.Normalise -fplugin GHC.TypeLits.KnownNat.Solver -F -pgmF=proc-unit-pp -threaded -rtsopts -with-rtsopts=-N
   build-tool-depends:
       proc-unit-pp:proc-unit-pp
