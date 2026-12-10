@@ -4,6 +4,7 @@ module Music.Types.Accidentals where
 
 import Data.Coerce
 import Data.Function (on)
+import Data.Group
 import Data.IntMap (IntMap)
 import Data.IntMap qualified as IM
 import Data.IntMap.Monoidal (MonoidalIntMap(..))
@@ -19,6 +20,9 @@ newtype Accidentals a = Accidentals
   deriving stock (Generic, Functor)
   deriving newtype (Show)
   deriving (Semigroup, Monoid) via MonoidalIntMap (Sum a)
+
+instance Num a => Group (Accidentals a) where
+  invert = fmap negate
 
 normalizeAccidentals :: (Num a, Eq a) => Accidentals a -> Accidentals a
 normalizeAccidentals = Accidentals . IM.filter (/= 0) . getAccidentals
