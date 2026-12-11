@@ -53,6 +53,7 @@ dependencies:
 - transformers
 - witherable
 - constraints
+- semigroupoids
 
 default-extensions:
 - Arrows

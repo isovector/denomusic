@@ -12,6 +12,7 @@ module Music.Types.Accidentals
   , unsafeAccidental
   ) where
 
+import Data.Functor.Apply
 import Data.Function (on)
 import Data.Group
 import Data.IntMap (IntMap)
@@ -36,6 +37,7 @@ newtype Accidentals n a = Accidentals
   deriving stock (Generic, Functor)
   deriving newtype (Show)
   deriving (Semigroup, Monoid) via MonoidalIntMap (Sum a)
+  deriving Apply via IntMap
 
 instance Num a => Group (Accidentals n a) where
   invert = fmap negate

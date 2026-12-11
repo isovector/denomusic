@@ -1,10 +1,12 @@
 {-# LANGUAGE AllowAmbiguousTypes           #-}
+{-# LANGUAGE FunctionalDependencies        #-}
 {-# LANGUAGE ViewPatterns                  #-}
 {-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 module Music.Types.Note
   ( Note (Note)
   , Chroma (..)
+  , HasChroma (..)
   , noteDeg
   , noteChroma
   , stepIn
@@ -16,12 +18,13 @@ module Music.Types.Note
   , KnownNat
   ) where
 
-import Data.Type.Ord
-import Data.Proxy
-import Data.Fin
+import Control.Lens (Lens', (+~))
+import Data.Functor.Apply (liftF2)
 import Data.Group (invert)
 import Data.IntMap qualified as IM
 import Data.Kind
+import Data.Proxy
+import Data.Type.Ord
 import GHC.Generics (Generic)
 import GHC.TypeLits
 import Music.Types.Accidentals
@@ -40,6 +43,14 @@ data Chroma n = Chroma
 instance KnownNat n => Ord (Chroma n) where
   compare (Chroma (Deg n1) a1) (Chroma (Deg n2) a2) =
     compare (a1 <> unsafeAccidental @n n1) (a2 <> unsafeAccidental @n n2)
+
+instance Num (Chroma n) where
+  fromInteger n = Chroma (fromInteger n) mempty
+  Chroma a as + Chroma b bs = Chroma (a + b) $ as <> bs
+  Chroma a as - Chroma b bs = Chroma (a - b) $ as <> fmap negate bs
+  Chroma a (as) * Chroma b (bs) = Chroma (a * b) $ liftF2 (*) as bs
+  abs    (Chroma a as) = Chroma (abs a)    $ fmap abs    as
+  signum (Chroma a as) = Chroma (signum a) $ fmap signum as
 
 -- | Renders the degree, tagged with its scale size as a superscript (@ᶜ@ for
 -- the 12-scale), followed by its accidentals in brackets, coarsest scale
@@ -78,6 +89,9 @@ instance KnownNat n => Show (Chroma n) where
       superscript = fmap (digitIn "⁰¹²³⁴⁵⁶⁷⁸⁹") . show
       subscript   = fmap (digitIn "₀₁₂₃₄₅₆₇₈₉") . show
       digitIn ds ch = ds !! (fromEnum ch - fromEnum '0')
+
+class HasChroma n a | a -> n where
+  chromaL :: Lens' a (Chroma n)
 
 
 -- | A 'Note' is a 'Chroma', as well as its martyria (derivation). The martyria
@@ -126,6 +140,18 @@ UnsafeNote (Chroma n a) d .- n' = UnsafeNote (Chroma (n - n') a) d
 UnsafeNote (Chroma n a) d .* n' = UnsafeNote (Chroma (n * n') a) d
 
 
+upChroma
+    :: forall m n
+     . (KnownNat m, KnownNat n, m < n)
+    => (Deg m -> Chroma n)
+    -> Chroma m
+    -> Chroma n
+upChroma f (Chroma dm a) = do
+  let (a', n) = decompAccidental @n a
+      Chroma dn a'' = f dm
+  Chroma (dn + n) $ a' <> a''
+
+
 -- | Transform a smaller-scale note into a larger-scale one. This pushes the
 -- old degree into the derivation, maps the old pc by the function, and
 -- preserves the octave.
@@ -135,12 +161,10 @@ up
     => (Deg m -> Chroma n)
     -> Note m
     -> Note n
-up f (UnsafeNote (Chroma dm@(Deg m) a) d) = knownInduction @m $ knownInduction @n $ do
-  let (a', n) = decompAccidental @n a
-      Chroma dn a'' = f dm
+up f (UnsafeNote c@(Chroma (Deg m) _) d) = do
   UnsafeNote
     { n_martyria = IM.insert (scaleSize @m) m d
-    , n_chroma = Chroma (dn + n) $ a' <> a''
+    , n_chroma = upChroma f c
     }
 
 
@@ -155,7 +179,7 @@ pull
     -> Maybe (Note m)
 pull f (UnsafeNote (Chroma (Deg y) a) d) = do
   x <- IM.lookup (scaleSize @m) d
-  let UnsafeNote (Chroma (Deg z) acc) _ = up f $ UnsafeNote (Chroma (Deg x) mempty) mempty
+  let Chroma (Deg z) acc = upChroma f $ Chroma (Deg x) mempty
       dz = y - z
       (dq, a') = quotRem dz $ scaleSize @n
   pure $
@@ -171,9 +195,9 @@ pull f (UnsafeNote (Chroma (Deg y) a) d) = do
       (IM.delete (scaleSize @m) d)
 
 
-stepIn :: forall a n. (KnownNat a, KnownNat n, n <= a) => Int -> Note n -> Note n
-stepIn k (UnsafeNote (Chroma a as) d) =
+stepIn :: forall a n t. (HasChroma n t, KnownNat a, KnownNat n, n <= a) => Int -> t -> t
+stepIn k = chromaL +~
   case cmpNat (Proxy @n) (Proxy @a) of
-    LTI -> UnsafeNote (Chroma a $ as <> accidental @a k) d
-    EQI -> UnsafeNote (Chroma (a + Deg k) as) d
+    LTI -> Chroma 0 $ accidental @a k
+    EQI -> Chroma (Deg k) mempty
 

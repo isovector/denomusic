@@ -110,6 +110,7 @@ library
     , profunctors
     , recursion-schemes
     , semialign
+    , semigroupoids
     , step-function
     , these
     , transformers
@@ -175,6 +176,7 @@ test-suite tests
     , profunctors
     , recursion-schemes
     , semialign
+    , semigroupoids
     , step-function
     , these
     , transformers
