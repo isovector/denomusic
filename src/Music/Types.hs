@@ -7,6 +7,7 @@ module Music.Types
   , module Music.Types.Deg
   , module Music.Types.Accidentals
   , module Music.Types.Scale
+  , module Music.Types.Martyria
   , module Music.Types.Music
   , module Music.Types.Vertical
   ) where
@@ -21,6 +22,7 @@ import Music.Harmony
 import Music.Types.Accidentals
 import Music.Types.Chroma
 import Music.Types.Deg
+import Music.Types.Martyria
 import Music.Types.Music
 import Music.Types.Note
 import Music.Types.Scale

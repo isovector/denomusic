@@ -33,6 +33,7 @@ import DenoMusic.Types
 import Euterpea qualified as E
 import GHC.TypeLits (KnownNat, Nat, natVal)
 import Music.Types.Accidentals (getAccidentals)
+import Music.Types.Chroma (Chroma (..))
 import Music.Types.Deg (Deg (..))
 import Music.Types.Note qualified as N
 import Text.PrettyPrint.HughesPJClass (pPrint)
@@ -116,7 +117,7 @@ pitchClassToPitchAndAccidental Bf = (L.B, -1)
 -- 'PitchClass' can't express (double accidentals, @E#@, @Cb@, ...) fall back
 -- to a sharp spelling of the sounding pitch. Other accidentals are ignored.
 note7ToReg :: N.Note 7 -> Reg PitchClass
-note7ToReg (N.Note (Deg d) as) =
+note7ToReg (N.Note (Chroma (Deg d) as) _) =
   let (o, l) = divMod d 7
       k      = IM.findWithDefault 0 12 (getAccidentals as)
       nat    = naturals !! l
@@ -177,7 +178,7 @@ chromaticStaffPitch n =
 -- @\\finStaff@). Accidentals are emitted as @\\acc@ annotations, which the
 -- preamble's @Deno_accidental_engraver@ tracks and draws.
 intrinsicStaffPitch :: N.Note n -> StaffPitch
-intrinsicStaffPitch n@(N.Note _ as) =
+intrinsicStaffPitch n@(N.Note (Chroma _ as) _) =
   let d    = getDeg (N.noteDeg n)
       step = diatonicStepOf (Pitch (L.C, 0, 5)) + d
       accs = IM.toList $ IM.filter (/= 0) $ getAccidentals as

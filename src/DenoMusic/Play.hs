@@ -3,7 +3,7 @@
 
 module DenoMusic.Play (play, toPitches, toEPitch) where
 
-import Control.DeepSeq (NFData)
+import Control.DeepSeq (NFData(rnf))
 import DenoMusic.NotationBackend (note7ToReg)
 import DenoMusic.ToNotes
 import DenoMusic.Types (PitchClass (..), Reg (..))
@@ -47,7 +47,11 @@ toEPitchClass = \case
 
 
 deriving anyclass instance NFData (Deg n)
-deriving anyclass instance NFData a => NFData (Accidentals a)
+deriving anyclass instance NFData a => NFData (Accidentals n a)
+instance NFData (Martyria n) where
+  rnf Primitive = ()
+  rnf (Derived _ _ _) = ()
+deriving anyclass instance NFData (Chroma n)
 deriving anyclass instance NFData (Note n)
 deriving anyclass instance NFData a => NFData (Span a)
 deriving anyclass instance NFData Time
