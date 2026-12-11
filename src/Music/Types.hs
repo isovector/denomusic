@@ -2,6 +2,7 @@
 
 module Music.Types
   ( module Music.Types
+  , module Music.Types.Chroma
   , module Music.Types.Note
   , module Music.Types.Deg
   , module Music.Types.Accidentals
@@ -15,10 +16,11 @@ import Data.Bool (bool)
 import Data.Functor
 import FRP
 import Music.Harmony
-import Music.Types.Deg
-import Music.Types.Note
 import Music.Types.Accidentals
+import Music.Types.Chroma
+import Music.Types.Deg
 import Music.Types.Music
+import Music.Types.Note
 import Music.Types.Scale
 import Music.Types.Vertical
 
