@@ -3,13 +3,14 @@
 {-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 module Music.Types.Scale
-  ( Scale (Inject, Periodic)
+  ( Scale (Inject, Periodic, Id, Composed)
   , scaleMap
   , scaleDict
   , mkScale
   , mkSomeScale
   , Dict(..)
   , periodicMap
+  , invertScale
   ) where
 
 import Data.Typeable
@@ -44,6 +45,11 @@ data Scale a b where
     :: forall b a c
      . (KnownNat a, KnownNat b, KnownNat c, a < b, b < c)
     => Scale b c -> Scale a b -> Scale a c
+
+pattern Composed :: () => (KnownNat a, KnownNat b, KnownNat c, a < b, b < c) => Scale b c -> Scale a b -> Scale a c
+pattern Composed g f <- Compose g f
+
+{-# COMPLETE Id, Inject, Periodic, Composed #-}
 
 instance Category Scale where
   id = Id
@@ -143,6 +149,11 @@ mkSomeScale ss k = knownInduction @s $ do
                 LTI -> k $ Periodic mv
                 EQI -> k Id
 
+invertScale :: Scale a b -> Chroma b -> Chroma a
+invertScale Id c = c
+invertScale (Periodic slots) (Chroma d a) = undefined -- inverting (choosing Nearest) slots
+invertScale Inject (Chroma (Deg d) a) = Chroma (Deg d) $ weaken a
+invertScale (Compose g f) c = invertScale f $ invertScale g c
 
 inverting
     :: forall a b

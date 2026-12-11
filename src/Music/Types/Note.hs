@@ -7,6 +7,7 @@ module Music.Types.Note
   , noteDeg
   , stepIn
   , up
+  , down
   , pull
   , (.+)
   , (.-)
@@ -64,6 +65,7 @@ up
      . Scale m n
     -> Note m
     -> Note n
+up (Composed g f) = up g . up f
 up sc =
   case scaleDict sc of
     Left Dict -> id
@@ -83,7 +85,7 @@ pull
     => Note n
     -> Maybe (Note m)
 pull (Note _ Primitive) = Nothing
-pull (Note (Chroma (Deg y) a) (Derived @x m sc (Deg x))) =
+pull n@(Note (Chroma (Deg y) a) (Derived @x m sc (Deg x))) =
   case scaleDict sc of
     Left Dict ->
       -- NOTE(sandy): GHC says this is an overlapping pattern, but says it's incomplete without it smh
@@ -105,5 +107,18 @@ pull (Note (Chroma (Deg y) a) (Derived @x m sc (Deg x))) =
                     ]
               )
               m
-        _ -> Nothing
+        _ ->
+          -- Otherwise maybe we're looking for something deeper in the
+          -- martyria; so pull back to @x@ and try again.
+          pull @x n >>= pull
+
+
+-- | Attempt to pullback a 'Note' (which would preserve its spelling). If
+-- that's not possible (because the note wasn't derived via the scale), find
+-- the nearest note in the scale.
+down :: KnownNat m => Scale m n -> Note n -> Note m
+down sc n@(Note c _) =
+  case pull n of
+    Just m -> m
+    Nothing -> Note (invertScale sc c) Primitive
 

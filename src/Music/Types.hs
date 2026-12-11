@@ -11,6 +11,8 @@ module Music.Types
   , module Music.Types.Vertical
   ) where
 
+import Control.Lens ((+~))
+import Data.Monoid
 import Control.Arrow
 import Data.Bool (bool)
 import Data.Functor
@@ -40,13 +42,23 @@ dropShorterThan dt = evByEv $ \(t, a) (t', _) ->
 liftSF :: SF a b -> MusicF a b
 liftSF = MusicF . pure
 
+
+newtype Octave = Octave Int
+  deriving stock (Eq, Ord, Show)
+  deriving (Semigroup, Monoid) via Sum Int
+
+
+addOctave :: forall n a. (KnownNat n, HasChroma n a) => Octave -> a -> a
+addOctave (Octave o) = chromaL +~ fromIntegral (scaleSize @n * o)
+
+
 clampOctave :: forall s. KnownNat s => (Note s, Note s) -> Time -> MusicF (Attacks (Note s)) (Attacks (Note s))
 clampOctave (lo, hi) dt = liftSF $ proc (Attacks e rel) -> do
   let sz = max 1 $ round @Double @Int $ fromIntegral (getDeg $ noteDeg hi - noteDeg lo) / scaleSize @s
   t <- localTime -< ()
   ef <- futureE -< e
   rec
-    eprev <- hold 0 <<< offset epsilon -< e'
+    eprev <- hold (chroma 0) <<< offset epsilon -< e'
     oprev <- hold mempty <<< offset epsilon -< fmap fst eo
     let eo = ef <&> \(n, fut) -> do
           let window = fmap snd $ takeWhile ((<= t + dt) . fst) fut

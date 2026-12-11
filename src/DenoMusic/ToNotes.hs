@@ -12,6 +12,7 @@ module DenoMusic.ToNotes
   , toNotesMusic
   ) where
 
+import Control.Category
 import Data.Foldable
 import Data.Set (Set)
 import Euterpea qualified as E
@@ -19,6 +20,7 @@ import FRP (stretchS)
 import FRP.Types
 import Music.Harmony
 import Music.Types
+import Prelude hiding (id, (.))
 
 
 -- | Things which can be notated as music in an @n@-note scale.
@@ -52,21 +54,21 @@ instance ToNotes n (Note n) where
   toNotes = id
 
 instance ToNotes n (Deg n) where
-  toNotes = fmap $ \d -> Note d mempty
+  toNotes = fmap $ \d -> chroma $ Chroma d mempty
 
 instance ToNotes 12 (Note 7) where
-  toNotes = fmap $ applyScale diatonic
+  toNotes = fmap $ up diatonic
 
 instance ToNotes 12 (Note 3) where
-  toNotes = fmap $ applyScale diatonic . applyScale triad
+  toNotes = fmap $ up (diatonic . triad)
 
 -- | Respell chromatic notes diatonically, so they can be shown on the
 -- conventional (piano / diatonic) staves.
 instance ToNotes 7 (Note 12) where
-  toNotes = fmap $ applyScale (invertScale Nearest diatonic)
+  toNotes = fmap $ down diatonic
 
 instance ToNotes 7 (Note 3) where
-  toNotes = fmap $ applyScale triad
+  toNotes = fmap $ up triad
 
 
 ------------------------------------------------------------------------------
