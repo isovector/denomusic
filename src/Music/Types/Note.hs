@@ -1,6 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes           #-}
 {-# LANGUAGE ViewPatterns                  #-}
-{-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 module Music.Types.Note
   ( Note (Note)
@@ -14,6 +13,8 @@ module Music.Types.Note
   , KnownNat
   ) where
 
+import Data.Type.Ord
+import Data.Proxy
 import Data.Fin
 import Data.Group (invert)
 import Data.IntMap qualified as IM
@@ -30,23 +31,26 @@ data Note n = UnsafeNote
     -- ^ Derivation of this note; invariant: all keys in this map are less than
     -- @n@.
   , n_deg :: Deg n
-  , n_acc :: Accidentals Int
+  , n_acc :: Accidentals n Int
     -- ^ Accidentals attached to this note; invariant: all keys are greater
     -- than @n@.
   }
   deriving stock (Generic, Eq)
   deriving stock Show
 
+
 instance KnownNat n => Ord (Note n) where
   compare (UnsafeNote d1 (Deg n1) a1) (UnsafeNote d2 (Deg n2) a2) =
     mconcat
-      [ compare (a1 <> accidental @n n1) (a2 <> accidental @n n2)
+      [ compare (a1 <> unsafeAccidental @n n1) (a2 <> unsafeAccidental @n n2)
       , compare d1 d2
       ]
 
-pattern Note :: Deg n -> Accidentals Int -> Note n
+
+pattern Note :: Deg n -> Accidentals n Int -> Note n
 pattern Note n a <- UnsafeNote _ n a
 {-# COMPLETE Note #-}
+
 
 instance Num (Note n) where
   fromInteger n = UnsafeNote mempty (fromInteger n) mempty
@@ -55,6 +59,7 @@ instance Num (Note n) where
   (-) = error "Note doesn't support Num"
   abs = error "Note doesn't support Num"
   signum = error "Note doesn't support Num"
+
 
 -- instance Show (Note n) where
 --   showsPrec p (Note n (Accidentals m))
@@ -69,6 +74,7 @@ instance Num (Note n) where
 noteDeg :: Note n -> Deg n
 noteDeg (Note d _) = d
 
+
 infixl 6 .+, .-
 infixl 7 .*
 (.+), (.-), (.*) :: Note n -> Deg n -> Note n
@@ -82,8 +88,8 @@ UnsafeNote d n a .* n' = UnsafeNote d (n * n') a
 -- preserves the octave.
 up
     :: forall m n
-     . (KnownNat m, KnownNat n, m + 1 <= n)
-    => (Fin m -> (Fin n, Accidentals Int))
+     . (KnownNat m, KnownNat n, m < n)
+    => (Fin m -> (Fin n, Accidentals n Int))
     -> Note m
     -> Note n
 up f (UnsafeNote d (Deg m) a) = knownInduction @m $ knownInduction @n $ do
@@ -96,13 +102,14 @@ up f (UnsafeNote d (Deg m) a) = knownInduction @m $ knownInduction @n $ do
     , n_acc = a' <> a''
     }
 
+
 -- | Attempt to pullback on 'up'. When the note cannot be cleanly projected
 -- down into the smaller scale, it will be re-spelled in terms of the derived
 -- note (adding accidentals to scale @n@.)
 pull
     :: forall m n
-     . (KnownNat m, KnownNat n, m + 1 <= n)
-    => (Fin m -> (Fin n, Accidentals Int))
+     . (KnownNat m, KnownNat n, m < n)
+    => (Fin m -> (Fin n, Accidentals n Int))
     -> Note n
     -> Maybe (Note m)
 pull f (UnsafeNote d (Deg y) a) = do
@@ -116,41 +123,15 @@ pull f (UnsafeNote d (Deg y) a) = do
       (Deg $ x + dq * scaleSize @m) $
         mconcat
           [ accidental @n a'
-          , a
-          , invert acc
+          , weaken a
+          , weaken $ invert acc
           ]
 
 
--- normalizeNote :: forall n. KnownNat n => Note n -> Note n
--- normalizeNote (Note (Deg a) as) = Note (Deg $ mod a $ scaleSize @n) as
-
-
-stepIn :: forall m n. (KnownNat m, KnownNat n, m <= n) => Int -> Note m -> Note m
+stepIn :: forall a n. (KnownNat a, KnownNat n, n <= a) => Int -> Note n -> Note n
 stepIn k (UnsafeNote d a as) =
-  case scaleSize @m == scaleSize @n of
-    True -> UnsafeNote d (a + Deg k) as
-    False -> UnsafeNote d a $ as <> accidental @n k
+  case cmpNat (Proxy @n) (Proxy @a) of
+    LTI -> UnsafeNote d a $ as <> accidental @a k
+    EQI -> UnsafeNote d (a + Deg k) as
 
-
--- stepsIn :: [(Int, Int)] -> Note n -> Note n
--- stepsIn ks (Note a as) = Note a $ as <> Accidentals (IM.fromListWith (+) ks)
-
-
--- dropAccidental :: forall c n. KnownNat c => Note n -> Note n
--- dropAccidental (Note n o) = Note n $ fst $ decompAccidental @c o
-
-
--- newtype Octave = Octave
---   { getOct :: Int
---   }
---   deriving stock (Generic)
---   deriving newtype (Eq, Ord, Show, Num, Enum, Real, Integral)
---   deriving (Semigroup, Monoid) via Sum Int
-
-
--- addOctave :: forall n. KnownNat n => Octave -> Note n -> Note n
--- addOctave o n = n + fromIntegral (getOct o * scaleSize @n)
-
--- inOctave :: forall n. KnownNat n => Octave -> Note n -> Note n
--- inOctave o = addOctave o . normalizeNote
 
