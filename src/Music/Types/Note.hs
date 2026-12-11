@@ -1,13 +1,9 @@
-{-# LANGUAGE AllowAmbiguousTypes           #-}
-{-# LANGUAGE FunctionalDependencies        #-}
-{-# LANGUAGE ViewPatterns                  #-}
-{-# OPTIONS_GHC -Wno-redundant-constraints #-}
+{-# LANGUAGE TypeAbstractions #-}
 
 module Music.Types.Note
-  ( Note (Note)
+  ( Note (..)
   , chroma
   , noteDeg
-  , noteChroma
   , stepIn
   , up
   , pull
@@ -17,14 +13,15 @@ module Music.Types.Note
   , KnownNat
   ) where
 
+import Data.Proxy
 import Data.Group (invert)
-import Data.IntMap qualified as IM
 import Data.Kind
 import Data.Type.Ord
 import GHC.Generics (Generic)
 import GHC.TypeLits
 import Music.Types.Accidentals
 import Music.Types.Chroma
+import Music.Types.Martyria
 import Music.Types.Deg
 import Data.Generics.Labels ()
 
@@ -33,9 +30,9 @@ import Data.Generics.Labels ()
 -- is necessary for correctly determining enharmonic spellings, but this is an
 -- implementation detail.
 type Note :: Nat -> Type
-data Note n = UnsafeNote
+data Note n = Note
   { n_chroma :: Chroma n
-  , n_martyria :: IM.IntMap Int
+  , n_martyria :: Martyria n
     -- ^ Derivation of this note. This tracks the note's provenance through
     -- scale transformatios, which is necessary for computing a proper spelling
     -- of it. Invariant: all keys in this map are less than @n@.
@@ -50,20 +47,10 @@ instance HasChroma n (Note n) where
 
 
 chroma :: Chroma n -> Note n
-chroma = flip UnsafeNote mempty
-
-pattern Note :: Deg n -> Accidentals n Int -> Note n
-pattern Note n a <- UnsafeNote (Chroma n a) _
-  where
-    Note n a = UnsafeNote (Chroma n a) mempty
-{-# COMPLETE Note #-}
-
-
-noteChroma :: Note n -> Chroma n
-noteChroma (UnsafeNote c _) = c
+chroma = flip Note Primitive
 
 noteDeg :: Note n -> Deg n
-noteDeg (UnsafeNote (Chroma d _) _) = d
+noteDeg (Note (Chroma d _) _) = d
 
 
 -- | Transform a smaller-scale note into a larger-scale one. This pushes the
@@ -75,9 +62,9 @@ up
     => (Deg m -> Chroma n)
     -> Note m
     -> Note n
-up f (UnsafeNote c@(Chroma (Deg m) _) d) = do
-  UnsafeNote
-    { n_martyria = IM.insert (scaleSize @m) m d
+up f (Note c@(Chroma d _) m) = do
+  Note
+    { n_martyria = Derived m d
     , n_chroma = upChroma f c
     }
 
@@ -91,20 +78,23 @@ pull
     => (Deg m -> Chroma n)
     -> Note n
     -> Maybe (Note m)
-pull f (UnsafeNote (Chroma (Deg y) a) d) = do
-  x <- IM.lookup (scaleSize @m) d
-  let Chroma (Deg z) acc = upChroma f $ Chroma (Deg x) mempty
-      dz = y - z
-      (dq, a') = quotRem dz $ scaleSize @n
-  pure $
-    UnsafeNote
-      (Chroma
-        (Deg $ x + dq * scaleSize @m) $
-          mconcat
-            [ accidental @n a'
-            , weaken a
-            , weaken $ invert acc
-            ]
-      )
-      (IM.delete (scaleSize @m) d)
+pull _ (Note _ Primitive) = Nothing
+pull f (Note (Chroma (Deg y) a) (Derived @x m (Deg x))) = do
+  case cmpNat (Proxy @x) (Proxy @m) of
+    EQI -> do
+      let Chroma (Deg z) acc = upChroma f $ Chroma (Deg x) mempty
+          dz = y - z
+          (dq, a') = quotRem dz $ scaleSize @n
+      pure $
+        Note
+          (Chroma
+            (Deg $ x + dq * scaleSize @m) $
+              mconcat
+                [ accidental @n a'
+                , weaken a
+                , weaken $ invert acc
+                ]
+          )
+          m
+    _ -> Nothing
 
