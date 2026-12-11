@@ -25,6 +25,7 @@ import GHC.TypeLits
 import Music.Types.Deg
 import Music.Types.Chroma
 import Music.Types.Scale
+import Music.Types.Note
 import Music.Types.Vertical
 import Prelude hiding (id, (.))
 
@@ -114,9 +115,9 @@ intrinsic voiced k = do
 
 
 newtype VoiceLeading f s = VoiceLeading
-  { voiceLeadingAnIso :: AnIso' (f (Chroma s)) (f (Chroma s))
+  { voiceLeadingAnIso :: AnIso' (f (Note s)) (f (Note s))
   }
-  deriving (Semigroup, Monoid, Group) via Endomorphism (GenericIso (Compose f Chroma)) s
+  deriving (Semigroup, Monoid, Group) via Endomorphism (GenericIso (Compose f Note)) s
 
 voiceLeadingIso :: VoiceLeading f s -> Iso' (f (Chroma s)) (f (Chroma s))
 voiceLeadingIso v = cloneIso $ voiceLeadingAnIso v
