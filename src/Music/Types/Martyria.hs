@@ -4,14 +4,13 @@ module Music.Types.Martyria
   ( Martyria (..)
   ) where
 
-import Data.Constraint
-import Data.Generics.Labels ()
 import Data.Kind
+import Data.OrdI
 import Data.Proxy
 import Data.Type.Ord
 import GHC.TypeLits
-import Music.Types.Deg
 import Music.Types.Chroma
+import Music.Types.Deg
 
 
 type Martyria :: Nat -> Type
@@ -44,10 +43,3 @@ instance Show SomeDeg where
 collectDegs :: Martyria n -> [SomeDeg]
 collectDegs Primitive = []
 collectDegs (Derived m _ d) = SomeDeg d : collectDegs m
-
-
-liftOrdI :: OrderingI a b -> Either Ordering (Dict (a ~ b))
-liftOrdI LTI = Left LT
-liftOrdI GTI = Left GT
-liftOrdI EQI = Right Dict
-

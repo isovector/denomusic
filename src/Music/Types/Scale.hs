@@ -1,163 +1,159 @@
-{-# OPTIONS_GHC -Wno-inline-rule-shadowing #-}
+{-# LANGUAGE AllowAmbiguousTypes           #-}
+{-# LANGUAGE TypeAbstractions              #-}
+{-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 module Music.Types.Scale
-  ( Scale(.., Scale)
-  , Quantization(..)
-  , idScale
-  , invertScale
-  , compScale
-  , applyScale
-  , applyScaleMap
-  , mkScale
-  , mkSomeScale
-  , spelled
+  ( Scale (Inject, Periodic)
+  , scaleMap
   ) where
+  -- ( Scale(.., Scale)
+  -- , Quantization(..)
+  -- , idScale
+  -- , invertScale
+  -- , compScale
+  -- , applyScale
+  -- , applyScaleMap
+  -- , mkScale
+  -- , mkSomeScale
+  -- , spelled
+  -- ) where
 
-import Data.SNat
-import Data.Typeable
-import Data.Constraint
+import Control.Category
 import Data.Fin
 import Data.Foldable
 import Data.Kind
 import Data.MVec
-import Data.Map qualified as M
 import Data.Ord (Down(..), comparing)
-import Data.Set (Set)
-import Data.Set qualified as S
-import GHC.TypeLits (Nat, type (<=))
+import Data.OrdI
+import Data.Proxy
+import Data.Type.Ord
+import GHC.TypeLits
 import Music.Types.Accidentals
+import Music.Types.Chroma
 import Music.Types.Deg
-import Music.Types.Note
-
-
-data Quantization
-  = Below | Above | Nearest
-  deriving stock (Eq, Ord, Show, Enum, Bounded)
+import Prelude hiding (id, (.))
 
 type Scale :: Nat -> Nat -> Type
 data Scale a b where
-  Embed :: (KnownNat a, KnownNat b, 1 <= a, 1 <= b) => MVec b a (Accidentals Int) -> Scale a b
-  Project :: (KnownNat a, KnownNat b, 1 <= a, 1 <= b) => Quantization -> MVec a b (Accidentals Int) -> Scale a b
-  Compose :: (KnownNat b, 1 <= b) => Scale b c -> Scale a b -> Scale a c
+  Id :: Scale a a
+  Inject
+    :: (KnownNat a, KnownNat b, a < b)
+    => Scale a b
+  Periodic
+    :: (KnownNat a, KnownNat b, 1 <= a, a < b)
+    => MVec b a (Accidentals b Int) -> Scale a b
+  Compose
+    :: forall b a c
+     . (KnownNat a, KnownNat b, KnownNat c, a < b, b < c)
+    => Scale b c -> Scale a b -> Scale a c
 
-pattern Scale :: () => (KnownNat a, KnownNat b, 1 <= a, 1 <= b) => Scale a b
-pattern Scale <- (scaleDict -> Dict)
-{-# COMPLETE Scale #-}
+instance Category Scale where
+  id = Id
+  Id . f = f
+  f . Id = f
+  g . Compose f2 f1 = composeNonId (g . f2) f1
+  g . f@Inject = composeNonId g f
+  g . f@Periodic{} = composeNonId g f
 
-deriving stock instance Show (Scale a b)
+instance Eq (Scale a b) where
+  s1 == s2 = compare s1 s2 == EQ
 
-invertScale :: Quantization -> Scale a b -> Scale b a
-invertScale q (Embed slots) = Project q slots
-invertScale _ (Project _ slots) = Embed slots
-invertScale q (Compose f g) = Compose (invertScale q g) (invertScale q f)
+instance Ord (Scale a b) where
+  compare Id Id = EQ
+  compare Id Compose{} = LT
+  compare Inject Inject = EQ
+  compare Inject Periodic{} = LT
+  compare Inject Compose{} = LT
+  compare Periodic{} Inject = GT
+  compare (Periodic m1) (Periodic m2) = compare m1 m2
+  compare Periodic{} Compose{} = LT
+  compare Compose{} Id = GT
+  compare Compose{} Inject = GT
+  compare (Compose @b1 f1 g1) (Compose @b2 f2 g2) = either id id $ do
+    Dict <- liftOrdI $ cmpNat (Proxy @b1) (Proxy @b2)
+    pure $ compare f1 f2 <> compare g1 g2
+  compare Compose{} Periodic{} = GT
 
-spelled :: forall a b. (KnownNat a, KnownNat b, 1 <= b) => Scale a b -> Fin a -> Note b
-spelled (Embed slots) = \fa ->
-  let (fb, accs) = mlookup slots fa
-   in Note (fromIntegral $ toNatural fb) accs
-spelled (Compose g f) = applyScale g . spelled f
-spelled (Project q f) = inverting (choosing q) f
-
-
-idScale :: (KnownNat a, 1 <= a) => Scale a a
-idScale = Embed $ pure mempty
-
-scaleDict :: Scale a b -> Dict (KnownNat a, KnownNat b, 1 <= a, 1 <= b)
-scaleDict Embed{} = Dict
-scaleDict Project{} = Dict
-scaleDict (Compose sc1 sc2) =
-  case scaleDict sc1 of
-    Dict ->
-      case scaleDict sc2 of
-        Dict -> Dict
-
-
-compScale :: Scale b c -> Scale a b -> Scale a c
-compScale (Embed bc) (Embed ab) = Embed $ malign (<>) bc ab
-compScale bc@Scale ab@Scale = Compose bc ab
-
-
-{-# RULES
-  "comp/invert" forall sc q.
-    compScale (invertScale q sc) sc = invertScale q sc;
-  "comp/invert2" forall sc q.
-    compScale sc (invertScale q sc) = sc
-  #-}
-
-
-applyScaleMap
-    :: forall m n
-     . (KnownNat m, KnownNat n)
-    => (Fin m -> Note n)
-    -> Note m
-    -> Note n
-applyScaleMap f (Note (Deg dm) o)
-  = knownInduction @m
-  $ let (oct, pc) = divMod dm $ scaleSize @m
-        (Note (Deg dn) o') = f $ toEnum pc
-        (o'', od) = decompAccidental @n o
-    in Note (od + Deg (dn + oct * scaleSize @n)) $ o' <> o''
+instance Show (Scale a b) where
+  showsPrec _ Id = showString "id"
+  showsPrec d Inject =
+    showParen (d > 10) $
+      showString "Inject @" . shows (scaleSize @a)
+        . showString " @" . shows (scaleSize @b)
+  showsPrec d (Periodic m) =
+    showParen (d > 10) $ showString "Periodic " . showsPrec 11 m
+  showsPrec d (Compose g f) =
+    showParen (d > 9) $ showsPrec 9 g . showString " . " . showsPrec 9 f
 
 
-applyScale
-    :: forall m n
-     . Scale m n
-    -> Note m
-    -> Note n
-applyScale sc@Scale = applyScaleMap $ spelled sc
+scaleMap :: forall a b. Scale a b -> Deg a -> Chroma b
+scaleMap Id d = Chroma d mempty
+scaleMap (Periodic slots) (Deg d) =
+  knownInduction @a $ knownInduction @b $
+    let (q, pc) = divMod d $ scaleSize @a
+        (fb, accs) = mlookup slots $ fromIntegral pc
+    in Chroma (fromIntegral fb + Deg (q * scaleSize @b)) accs
+scaleMap Inject (Deg d) = Chroma (Deg d) mempty
+scaleMap (Compose g f) d = do
+  let Chroma d' a = scaleMap f d
+      (a', dx) = decompAccidental a
+      Chroma d'' a'' = scaleMap g d'
+  Chroma (d'' + dx) $ a' <> a''
 
 
-mkScale :: forall c s. (KnownNat c, KnownNat s, 1 <= s) => Set (Note s) -> Scale c s
-mkScale ss = mkSomeScale ss $ \(s@Scale :: Scale c' s) ->
-  case eqT @c @c' of
-    Just Refl -> s
-    Nothing -> error "mkScale was given the wrong size!"
+-- mkScale :: forall c s. (KnownNat c, KnownNat s, 1 <= s) => Set (Note s) -> Scale c s
+-- mkScale ss = mkSomeScale ss $ \(s@Scale :: Scale c' s) ->
+--   case eqT @c @c' of
+--     Just Refl -> s
+--     Nothing -> error "mkScale was given the wrong size!"
 
 
-mkSomeScale :: forall s r. (KnownNat s, 1 <= s) => Set (Note s) -> (forall c. (c <= s) => Scale c s -> r) -> r
-mkSomeScale ss k = knownInduction @s $ do
-  let pcs = M.fromList $ do
-              Note (Deg d) as <- S.toList $ S.map normalizeNote ss
-              pure $ (fromIntegral @_ @(Fin s) d, as)
-  case makeSomeMVec pcs of
-    SomeMVec (mv :: MVec s c (Accidentals Int)) ->
-      case mvecSizeC mv of
-        Dict ->
-          case toUNat $ SNat @c of
-            UZero -> k @0 $ error "mkSomeScale was given an empty set"
-            USucc _ -> k $ Embed mv
+-- mkSomeScale :: forall s r. (KnownNat s, 1 <= s) => Set (Note s) -> (forall c. (c <= s) => Scale c s -> r) -> r
+-- mkSomeScale ss k = knownInduction @s $ do
+--   let pcs = M.fromList $ do
+--               Note (Deg d) as <- S.toList $ S.map normalizeNote ss
+--               pure $ (fromIntegral @_ @(Fin s) d, as)
+--   case makeSomeMVec pcs of
+--     SomeMVec (mv :: MVec s c (Accidentals Int)) ->
+--       case mvecSizeC mv of
+--         Dict ->
+--           case toUNat $ SNat @c of
+--             UZero -> k @0 $ error "mkSomeScale was given an empty set"
+--             USucc _ -> k $ Embed mv
 
 
 
 inverting
     :: forall a b
-     . (KnownNat a, KnownNat b, 1 <= a)
+     . (KnownNat a, KnownNat b, 1 <= a, a < b)
     => (forall x. (Ord x, KnownNat b) => Fin b -> [(Fin b, x)] -> (Int, x))
        -- ^ Given the target pitch class and the (non-empty) image of the
        -- scale, choose a candidate along with an octave offset to apply to
        -- it. Parametricity in @x@ guarantees the result came from the image.
-    -> MVec b a (Accidentals Int)
-    -> Fin b -> Note a
+    -> MVec b a (Accidentals b Int)
+    -> Fin b -> Chroma a
 inverting choose sc = knownInduction @a $ knownInduction @b $ do
-  let img :: [(Fin b, Note a)]
+  let img :: [(Fin b, Chroma a)]
       img = do
         a <- [0 .. maxBound @(Fin a)]
         let (b, accs) = mlookup sc a
-        pure (b, Note (fromIntegral a) $ fmap negate accs)
+        pure (b, Chroma (fromIntegral a) $ weaken $ fmap negate accs)
   \b ->
     case lookup b img of
       Just a -> a
       Nothing -> do
         let (ox, chosen) = choose b img
-            (b', Note da os) =
+            (b', Chroma da os) =
               case find ((== chosen) . snd) img of
                 Just c -> c
                 Nothing -> error "invertScale: impossible; chooser escaped the image"
             -- How far (in steps of @b@) the requested pitch class is from
             -- the chosen candidate, accounting for any octave wraparound.
             diff = fromIntegral b - (fromIntegral b' + ox * scaleSize @b)
-        Note (da + Deg (ox * scaleSize @a)) $ os <> accidental @b diff
+        Chroma (da + Deg (ox * scaleSize @a)) $ os <> accidental @b diff
 
+data Quantization = Below | Above | Nearest
+  deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 -- | Build a chooser that prefers candidates satisfying @acceptable@, picking
 -- among them with @getBest@. If none are acceptable, wrap around by
@@ -191,3 +187,31 @@ choosing Nearest = \b img -> knownInduction @b $ fmap snd $ do
     ox <- [-1, 0, 1]
     pure (ox, c)
 
+
+-- | Compose onto a primitive-or-'Compose' @f@. If @g@ turns out to be an
+-- identity, the result is just @f@.
+composeNonId
+    :: (KnownNat a, KnownNat b, a < b)
+    => Scale b c -> Scale a b -> Scale a c
+composeNonId g f =
+  case scaleDict g of
+    Left Dict -> f
+    Right Dict -> Compose g f
+
+-- | GHC can't chain @<@ on its own, so check it at runtime. The failure
+-- branches are unreachable when the premises hold.
+ltTrans
+    :: forall a b c
+     . (KnownNat a, KnownNat c, a < b, b < c)
+    => Dict (KnownNat a, KnownNat c, a < c)
+ltTrans =
+  case cmpNat (Proxy @a) (Proxy @c) of
+    LTI -> Dict
+    _ -> error "ltTrans: impossible; < is transitive"
+
+
+scaleDict :: forall a b. Scale a b -> Either (Dict (a ~ b)) (Dict (KnownNat a, KnownNat b, a < b))
+scaleDict Id = Left Dict
+scaleDict Inject = Right Dict
+scaleDict Periodic{} = Right Dict
+scaleDict (Compose @m _ _) = Right $ ltTrans @a @m @b
