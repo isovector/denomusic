@@ -29,6 +29,7 @@ library
       Data.Iso
       Data.Lilypond
       Data.MVec
+      Data.OrdI
       Data.SNat
       Data.Vec
       DenoMusic.Notation
@@ -55,7 +56,9 @@ library
       Music.TimeSig
       Music.Types
       Music.Types.Accidentals
+      Music.Types.Chroma
       Music.Types.Deg
+      Music.Types.Martyria
       Music.Types.Music
       Music.Types.Note
       Music.Types.Rhythm

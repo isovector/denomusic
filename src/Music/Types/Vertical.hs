@@ -21,6 +21,6 @@ getVertical = (V.!!)
 iota :: (KnownNat v, Num a) => Vertical v a
 iota = fmap (fromIntegral . toNatural) V.indicesI
 
-chord :: KnownNat v => Scale c s -> Vertical v (Note s)
-chord s = fmap (applyScale s) iota
+chord :: (KnownNat v) => Scale c s -> Vertical v (Note s)
+chord s = fmap (up s . chroma) iota
 

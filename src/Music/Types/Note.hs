@@ -1,4 +1,5 @@
-{-# LANGUAGE TypeAbstractions #-}
+{-# LANGUAGE TypeAbstractions             #-}
+{-# OPTIONS_GHC -Wno-overlapping-patterns #-}
 
 module Music.Types.Note
   ( Note (..)
@@ -11,6 +12,7 @@ module Music.Types.Note
   , (.-)
   , (.*)
   , KnownNat
+  , type (<)
   ) where
 
 import Data.Proxy
@@ -59,15 +61,17 @@ noteDeg (Note (Chroma d _) _) = d
 -- preserves the octave.
 up
     :: forall m n
-     . (KnownNat m, KnownNat n, m < n)
-    => Scale m n
+     . Scale m n
     -> Note m
     -> Note n
-up sc (Note c@(Chroma d _) m) = do
-  Note
-    { n_martyria = Derived m sc d
-    , n_chroma = upChroma (scaleMap sc) c
-    }
+up sc =
+  case scaleDict sc of
+    Left Dict -> id
+    Right Dict -> \(Note c@(Chroma d _) m) ->
+      Note
+        { n_martyria = Derived m sc d
+        , n_chroma = upChroma (scaleMap sc) c
+        }
 
 
 -- | Attempt to pullback on 'up'. When the note cannot be cleanly projected
@@ -75,26 +79,31 @@ up sc (Note c@(Chroma d _) m) = do
 -- note (adding accidentals to scale @n@.)
 pull
     :: forall m n
-     . (KnownNat m, KnownNat n)
+     . KnownNat m
     => Note n
     -> Maybe (Note m)
 pull (Note _ Primitive) = Nothing
-pull (Note (Chroma (Deg y) a) (Derived @x m sc (Deg x))) = do
-  case cmpNat (Proxy @x) (Proxy @m) of
-    EQI -> do
-      let Chroma (Deg z) acc = upChroma (scaleMap sc) $ Chroma (Deg x) mempty
-          dz = y - z
-          (dq, a') = quotRem dz $ scaleSize @n
-      pure $
-        Note
-          (Chroma
-            (Deg $ x + dq * scaleSize @m) $
-              mconcat
-                [ accidental @n a'
-                , weaken a
-                , weaken $ invert acc
-                ]
-          )
-          m
-    _ -> Nothing
+pull (Note (Chroma (Deg y) a) (Derived @x m sc (Deg x))) =
+  case scaleDict sc of
+    Left Dict ->
+      -- NOTE(sandy): GHC says this is an overlapping pattern, but says it's incomplete without it smh
+      error "impossible!"
+    Right Dict ->
+      case cmpNat (Proxy @x) (Proxy @m) of
+        EQI -> do
+          let Chroma (Deg z) acc = upChroma (scaleMap sc) $ Chroma (Deg x) mempty
+              dz = y - z
+              (dq, a') = quotRem dz $ scaleSize @n
+          pure $
+            Note
+              (Chroma
+                (Deg $ x + dq * scaleSize @m) $
+                  mconcat
+                    [ accidental @n a'
+                    , weaken a
+                    , weaken $ invert acc
+                    ]
+              )
+              m
+        _ -> Nothing
 

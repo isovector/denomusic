@@ -5,6 +5,8 @@
 module Music.Types.Scale
   ( Scale (Inject, Periodic)
   , scaleMap
+  , scaleDict
+  , Dict(..)
   ) where
   -- ( Scale(.., Scale)
   -- , Quantization(..)
@@ -215,3 +217,4 @@ scaleDict Id = Left Dict
 scaleDict Inject = Right Dict
 scaleDict Periodic{} = Right Dict
 scaleDict (Compose @m _ _) = Right $ ltTrans @a @m @b
+
