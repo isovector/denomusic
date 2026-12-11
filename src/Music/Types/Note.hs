@@ -1,5 +1,6 @@
 {-# LANGUAGE AllowAmbiguousTypes           #-}
 {-# LANGUAGE ViewPatterns                  #-}
+{-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 module Music.Types.Note
   ( Note (Note)
@@ -28,7 +29,7 @@ import Music.Types.Deg
 type Note :: Nat -> Type
 data Note n = UnsafeNote
   { n_deriv :: IM.IntMap Int
-    -- ^ Derivation of this note; invariant: all keys in this map are less than
+    -- ^ Derivation of this note; invariant: all keys in this fmap are less than
     -- @n@.
   , n_deg :: Deg n
   , n_acc :: Accidentals n Int
@@ -36,7 +37,6 @@ data Note n = UnsafeNote
     -- than @n@.
   }
   deriving stock (Generic, Eq)
-  deriving stock Show
 
 
 instance KnownNat n => Ord (Note n) where
@@ -61,14 +61,43 @@ instance Num (Note n) where
   signum = error "Note doesn't support Num"
 
 
--- instance Show (Note n) where
---   showsPrec p (Note n (Accidentals m))
---     | IM.null m = showsPrec p n
---     | otherwise = showParen (p >= 11)
---         $ showString "stepsIn "
---         . showsPrec 11 (IM.toList m)
---         . showChar ' '
---         . showsPrec 11 n
+-- | Renders the degree, tagged with its scale size as a superscript (@ᶜ@ for
+-- the 12-scale), followed by its accidentals in brackets, coarsest scale
+-- first. Each accidental is a count (omitted when it is 1), a sign, and a
+-- subscript scale size, which is omitted for the 12-scale; e.g. @3⁷[2♭]@ is
+-- degree 3 of the 7-scale, two steps down in the 12-scale. The brackets are
+-- omitted when there are no accidentals. The derivation is not shown.
+instance KnownNat n => Show (Note n) where
+  showsPrec p (Note (Deg d) a) =
+    showParen (p > 6 && d < 0)
+      $ shows d
+      . showString (degScale $ scaleSize @n)
+      . showAccs accs
+    where
+      accs = filter ((/= 0) . snd) $ IM.toAscList $ getAccidentals a
+
+      showAccs [] = id
+      showAccs (x : xs) =
+        showChar '['
+          . showAcc x
+          . foldr (\y f -> showChar ' ' . showAcc y . f) id xs
+          . showChar ']'
+
+      showAcc (k, c) =
+        (if abs c == 1 then id else showString $ show $ abs c)
+          . showChar (if c > 0 then '♯' else '♭')
+          . showString (scaleName k)
+
+      degScale :: Int -> String
+      degScale 12 = "ᶜ"
+      degScale k  = superscript k
+
+      scaleName 12 = ""
+      scaleName k  = subscript k
+
+      superscript = fmap (digitIn "⁰¹²³⁴⁵⁶⁷⁸⁹") . show
+      subscript   = fmap (digitIn "₀₁₂₃₄₅₆₇₈₉") . show
+      digitIn ds ch = ds !! (fromEnum ch - fromEnum '0')
 
 
 noteDeg :: Note n -> Deg n
@@ -133,5 +162,4 @@ stepIn k (UnsafeNote d a as) =
   case cmpNat (Proxy @n) (Proxy @a) of
     LTI -> UnsafeNote d a $ as <> accidental @a k
     EQI -> UnsafeNote d (a + Deg k) as
-
 
