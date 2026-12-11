@@ -105,3 +105,7 @@ stepIn k = chromaL +~
     LTI -> Chroma 0 $ accidental @a k
     EQI -> Chroma (Deg k) mempty
 
+
+normalizeChroma :: forall n. KnownNat n => Chroma n -> Chroma n
+normalizeChroma (Chroma (Deg a) as) = Chroma (Deg $ mod a $ scaleSize @n) as
+

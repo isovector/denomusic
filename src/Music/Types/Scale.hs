@@ -6,20 +6,16 @@ module Music.Types.Scale
   ( Scale (Inject, Periodic)
   , scaleMap
   , scaleDict
+  , mkScale
+  , mkSomeScale
   , Dict(..)
   ) where
-  -- ( Scale(.., Scale)
-  -- , Quantization(..)
-  -- , idScale
-  -- , invertScale
-  -- , compScale
-  -- , applyScale
-  -- , applyScaleMap
-  -- , mkScale
-  -- , mkSomeScale
-  -- , spelled
-  -- ) where
 
+import Data.Typeable
+import Data.SNat
+import Data.Map qualified as M
+import Data.Set qualified as S
+import Data.Set (Set)
 import Control.Category
 import Data.Fin
 import Data.Foldable
@@ -27,9 +23,8 @@ import Data.Kind
 import Data.MVec
 import Data.Ord (Down(..), comparing)
 import Data.OrdI
-import Data.Proxy
 import Data.Type.Ord
-import GHC.TypeLits
+import GHC.TypeLits hiding (SNat)
 import Music.Types.Accidentals
 import Music.Types.Chroma
 import Music.Types.Deg
@@ -103,26 +98,37 @@ scaleMap (Compose g f) d = do
   Chroma (d'' + dx) $ a' <> a''
 
 
--- mkScale :: forall c s. (KnownNat c, KnownNat s, 1 <= s) => Set (Note s) -> Scale c s
--- mkScale ss = mkSomeScale ss $ \(s@Scale :: Scale c' s) ->
---   case eqT @c @c' of
---     Just Refl -> s
---     Nothing -> error "mkScale was given the wrong size!"
+mkScale :: forall c s. (KnownNat c, KnownNat s, 1 <= s) => Set (Chroma s) -> Scale c s
+mkScale ss = mkSomeScale ss $ \(s :: Scale c' s) ->
+  case scaleDict s of
+    Left Dict ->
+      -- NOTE(sandy): This pattern match ought not be necessary, since the Dict
+      -- shows us that c ~ s. But GHC spins on this evidence for whatever
+      -- reason.
+      case eqT @c @c' of
+        Just Refl -> s
+        Nothing -> error "mkScale very much impossible"
+    Right Dict ->
+      case eqT @c @c' of
+        Just Refl -> s
+        Nothing -> error "mkScale was given the wrong size!"
 
 
--- mkSomeScale :: forall s r. (KnownNat s, 1 <= s) => Set (Note s) -> (forall c. (c <= s) => Scale c s -> r) -> r
--- mkSomeScale ss k = knownInduction @s $ do
---   let pcs = M.fromList $ do
---               Note (Deg d) as <- S.toList $ S.map normalizeNote ss
---               pure $ (fromIntegral @_ @(Fin s) d, as)
---   case makeSomeMVec pcs of
---     SomeMVec (mv :: MVec s c (Accidentals Int)) ->
---       case mvecSizeC mv of
---         Dict ->
---           case toUNat $ SNat @c of
---             UZero -> k @0 $ error "mkSomeScale was given an empty set"
---             USucc _ -> k $ Embed mv
-
+mkSomeScale :: forall s r. (KnownNat s, 1 <= s) => Set (Chroma s) -> (forall c. Scale c s -> r) -> r
+mkSomeScale ss k = knownInduction @s $ do
+  let pcs = M.fromList $ do
+              Chroma (Deg d) as <- S.toList $ S.map normalizeChroma ss
+              pure $ (fromIntegral @_ @(Fin s) d, as)
+  case makeSomeMVec pcs of
+    SomeMVec (mv :: MVec s c (Accidentals s Int)) ->
+      case mvecSizeC mv of
+        Dict ->
+          case toUNat $ SNat @c of
+            UZero -> error "mkSomeScale was given an empty set"
+            USucc _ ->
+              case cmpNat (Proxy @c) (Proxy @s) of
+                LTI -> k $ Periodic mv
+                EQI -> k Id
 
 
 inverting
@@ -153,6 +159,7 @@ inverting choose sc = knownInduction @a $ knownInduction @b $ do
             -- the chosen candidate, accounting for any octave wraparound.
             diff = fromIntegral b - (fromIntegral b' + ox * scaleSize @b)
         Chroma (da + Deg (ox * scaleSize @a)) $ os <> accidental @b diff
+
 
 data Quantization = Below | Above | Nearest
   deriving stock (Eq, Ord, Show, Enum, Bounded)
