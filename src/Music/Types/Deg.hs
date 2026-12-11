@@ -27,6 +27,8 @@ pattern OctPC q n
       $ Deg
       $ fromIntegral n + q * scaleSize @n
 
+{-# COMPLETE OctPC #-}
+
 
 scaleSize :: forall n a. (KnownNat n, Num a) => a
 scaleSize = fromInteger $ natVal $ Proxy @n

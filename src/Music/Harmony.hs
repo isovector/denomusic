@@ -10,7 +10,7 @@ module Music.Harmony
   ) where
 
 import Data.Functor
-import Control.Lens ((+~), (&), view, (-~), (.~))
+import Control.Lens ((+~), (%~), (&), view, (-~), (.~), over)
 import Data.Bool
 import Data.Fin (knownInduction, Induction)
 import Data.Foldable
@@ -22,6 +22,7 @@ import Data.Ratio
 import Data.Set qualified as S
 import Data.Type.Ord
 import GHC.TypeLits
+import Music.Types.Accidentals
 import Music.Types.Deg
 import Music.Types.Chroma
 import Music.Types.Scale
@@ -84,34 +85,39 @@ lead (Deg from) (Deg to) =
    in T (fromIntegral sTrans) $ fromIntegral tLevel
 
 
-applyT :: T c s -> (Chroma c -> Chroma s) -> Chroma c -> Chroma s
-applyT (T i e) sc n = sc (n + Chroma i mempty) + Chroma e mempty
+applyT :: T c s -> (Chroma c -> Note s) -> Chroma c -> Note s
+applyT (T i e) sc n = sc (n .+ i) .+ e
 
 
 intrinsic
   :: forall f c r
    . (Foldable f, Functor f, KnownNat c, 1 <= c)
-  => f (Chroma c)
-  -> (forall ins. (Induction ins, ins <= c) => Proxy ins -> (Chroma ins -> Chroma c) -> f (Chroma ins) -> r)
+  => f (Note c)
+  -> (forall ins. (Induction ins) => Proxy ins -> (Chroma ins -> Note c) -> f (Chroma ins) -> r)
   -> r
-intrinsic voiced k = do
-  let pcSet = S.map normalizeChroma $ S.fromList $ toList voiced
+intrinsic voiced k = knownInduction @c $ do
+  let pcSet = S.map (over chromaL normalizeChroma) $ S.fromList $ toList voiced
       pcs = S.toList pcSet
       n = length pcs
   withSomeSNat (fromIntegral n) $ \case
     Nothing -> error "impossble!"
-    Just (SNat :: SNat ins) -> knownInduction @ins $
-      case cmpNat (Proxy @ins) (Proxy @c) of
-        LTI ->
-            k
-              (Proxy @ins)
-              (periodicMap $ (pcs !!) . fromIntegral)
-              $ voiced <&> \x ->
-                Chroma
-                  (Deg $ S.findIndex (normalizeChroma x) pcSet + div (getDeg $ chromaDeg x) (scaleSize @c) * n)
-                  mempty
-        EQI -> k (Proxy @ins) id voiced
-        GTI -> error "intrinsic: impossible; more notes than there are possibilities"
+    Just (SNat :: SNat ins) -> knownInduction @ins $ do
+      let accDown :: Accidentals c Int -> Accidentals ins Int
+          accUp   :: Accidentals ins Int -> Accidentals c Int
+          (accDown, accUp) =
+            case cmpNat (Proxy @ins) (Proxy @c) of
+              LTI -> (weaken, fst . decompAccidental)
+              EQI -> (id, id)
+              GTI -> error "intrinsic: impossible"
+      k
+        (Proxy @ins)
+        (\(Chroma (OctPC q pc) a) -> do
+          (pcs !! fromIntegral pc) & chromaL +~ Chroma (OctPC q 0) (accUp a)
+        )
+        $ voiced <&> \x@(Note (Chroma (OctPC q _) a) _) ->
+            Chroma
+              (Deg $ S.findIndex (over chromaL normalizeChroma x) pcSet + q * scaleSize @ins)
+              (accDown a)
 
 
 newtype VoiceLeading f s = VoiceLeading
@@ -119,16 +125,16 @@ newtype VoiceLeading f s = VoiceLeading
   }
   deriving (Semigroup, Monoid, Group) via Endomorphism (GenericIso (Compose f Note)) s
 
-voiceLeadingIso :: VoiceLeading f s -> Iso' (f (Chroma s)) (f (Chroma s))
+voiceLeadingIso :: VoiceLeading f s -> Iso' (f (Note s)) (f (Note s))
 voiceLeadingIso v = cloneIso $ voiceLeadingAnIso v
 
-applyVoiceLeading :: VoiceLeading f s -> f (Chroma s) -> f (Chroma s)
+applyVoiceLeading :: VoiceLeading f s -> f (Note s) -> f (Note s)
 applyVoiceLeading v = view $ voiceLeadingIso v
 
-instance (KnownNat s, KnownNat v) => Show (VoiceLeading (Vertical v) s) where
-  show vl =
-    let v = iota
-     in show $ liftA2 (\x y -> unwords [show x, "→", show y]) v (applyVoiceLeading vl v)
+-- instance (KnownNat s, KnownNat v) => Show (VoiceLeading (Vertical v) s) where
+--   show vl =
+--     let v = iota
+--      in show $ liftA2 (\x y -> unwords [show x, "→", show y]) v (applyVoiceLeading vl v)
 
 voiceLead
     :: (Foldable f, Functor f, KnownNat s, 1 <= s)
@@ -148,101 +154,101 @@ voiceLead from to = VoiceLeading $
         fmap (applyT t sc) v'
     )
 
--- TODO(sandy): It's not immediately clear to me whether the inverse direction here is correct
-expand :: (KnownNat m) => Fin v -> Fin v -> VoiceLeading (Vertical v) m
-expand src dst = VoiceLeading $ iso (expandF src dst) (contractF src dst)
+-- -- TODO(sandy): It's not immediately clear to me whether the inverse direction here is correct
+-- expand :: (KnownNat m) => Fin v -> Fin v -> VoiceLeading (Vertical v) m
+-- expand src dst = VoiceLeading $ iso (expandF src dst) (contractF src dst)
 
-contract :: (KnownNat m) => Fin v -> Fin v -> VoiceLeading (Vertical v) m
-contract src dst = invert $ expand src dst
-
-
--- | A voice leading that swaps the two voices by moving each towards the
--- other.
-contractF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Chroma m) -> Vertical v (Chroma m)
-contractF x y v =
-  let ax = (getDeg $ chromaDeg $ view (voice x) v, x)
-      by = (getDeg $ chromaDeg $ view (voice y) v, y)
-      (lo, src) = min ax by
-      (hi, dst) = max ax by
-      d = mod (hi - lo) $ scaleSize @m
-   in v & voice src +~ fromIntegral d
-        & voice dst -~ fromIntegral d
+-- contract :: (KnownNat m) => Fin v -> Fin v -> VoiceLeading (Vertical v) m
+-- contract src dst = invert $ expand src dst
 
 
--- | A voice leading that swaps the two voices by moving each away from the
--- other.
-expandF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Chroma m) -> Vertical v (Chroma m)
-expandF x y v =
-  let ax = (getDeg $ chromaDeg $ view (voice x) v, x)
-      by = (getDeg $ chromaDeg $ view (voice y) v, y)
-      (lo, src) = min ax by
-      (hi, dst) = max ax by
-      d = scaleSize @m - mod (hi - lo) (scaleSize @m)
-   in v & voice src -~ fromIntegral d
-        & voice dst +~ fromIntegral d
+-- -- | A voice leading that swaps the two voices by moving each towards the
+-- -- other.
+-- contractF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Note m) -> Vertical v (Note m)
+-- contractF x y v =
+--   let ax = (getDeg $ chromaDeg $ view (voice x) v, x)
+--       by = (getDeg $ chromaDeg $ view (voice y) v, y)
+--       (lo, src) = min ax by
+--       (hi, dst) = max ax by
+--       d = mod (hi - lo) $ scaleSize @m
+--    in v & voice src +~ fromIntegral d
+--         & voice dst -~ fromIntegral d
 
 
-invertAround :: Rational -> Chroma n -> Chroma n
-invertAround z (Chroma (Deg (fromIntegral -> d)) mods) =
-  Chroma (Deg $ floor $ negate (d - z) + z) $ fmap negate mods
+-- -- | A voice leading that swaps the two voices by moving each away from the
+-- -- other.
+-- expandF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Note m) -> Vertical v (Note m)
+-- expandF x y v =
+--   let ax = (getDeg $ chromaDeg $ view (voice x) v, x)
+--       by = (getDeg $ chromaDeg $ view (voice y) v, y)
+--       (lo, src) = min ax by
+--       (hi, dst) = max ax by
+--       d = scaleSize @m - mod (hi - lo) (scaleSize @m)
+--    in v & voice src -~ fromIntegral d
+--         & voice dst +~ fromIntegral d
 
 
-invertAround2
-  :: Chroma n  -- ^ Fixed note 1
-  -> Chroma n  -- ^ Fixed note 2
-  -> Chroma n
-  -> Chroma n
-invertAround2 fp1 fp2 x = fp1 + fp2 - x
+-- invertAround :: Rational -> Chroma n -> Chroma n
+-- invertAround z (Chroma (Deg (fromIntegral -> d)) mods) =
+--   Chroma (Deg $ floor $ negate (d - z) + z) $ fmap negate mods
 
 
-neoriemannian
-  :: forall s v
-   . (KnownNat v, KnownNat s, 1 <= s)
-  => Fin v
-  -> Fin v
-  -> VoiceLeading (Vertical v) s
-neoriemannian v1 v2 = VoiceLeading $ selfDual $ \v -> do
-  let fp1 = view (voice v1) v
-      fp2 = view (voice v2) v
-  case normalizeChroma fp1 == normalizeChroma fp2 of
-    True ->
-      fmap (invertAround2 fp1 fp2) v
-        & voice v1 .~ fp1
-        & voice v2 .~ fp2
-    False ->
-      intrinsic v $ \(Proxy @ins) sc v' -> knownInduction @ins $ do
-        let -- Reflect in chord-degree space so that the fixed points swap,
-            -- then reflect in pitch space so they swap back. The composite
-            -- fixes both chosen voices exactly and is monotone, so it maps
-            -- the chord onto its inversion voice-by-voice.
-            a = view (voice v1) v'
-            b = view (voice v2) v'
-        fmap (invertAround2 fp1 fp2 . sc . flip subtract (a + b)) v'
+-- invertAround2
+--   :: Chroma n  -- ^ Fixed note 1
+--   -> Chroma n  -- ^ Fixed note 2
+--   -> Chroma n
+--   -> Chroma n
+-- invertAround2 fp1 fp2 x = fp1 + fp2 - x
 
 
--- | The @t@ operation in "Tonality"
-chordalSteps :: (Foldable f, Functor f, KnownNat s, 1 <= s) => Int -> VoiceLeading f s
-chordalSteps n = VoiceLeading $
-  iso
-    ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
-        fmap (sc . (+ fromIntegral n)) c'
-    )
-    ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
-        fmap (sc . (subtract $ fromIntegral n)) c'
-    )
+-- neoriemannian
+--   :: forall s v
+--    . (KnownNat v, KnownNat s, 1 <= s)
+--   => Fin v
+--   -> Fin v
+--   -> VoiceLeading (Vertical v) s
+-- neoriemannian v1 v2 = VoiceLeading $ selfDual $ \v -> do
+--   let fp1 = view (voice v1) v
+--       fp2 = view (voice v2) v
+--   case normalizeChroma fp1 == normalizeChroma fp2 of
+--     True ->
+--       fmap (invertAround2 fp1 fp2) v
+--         & voice v1 .~ fp1
+--         & voice v2 .~ fp2
+--     False ->
+--       intrinsic v $ \(Proxy @ins) sc v' -> knownInduction @ins $ do
+--         let -- Reflect in chord-degree space so that the fixed points swap,
+--             -- then reflect in pitch space so they swap back. The composite
+--             -- fixes both chosen voices exactly and is monotone, so it maps
+--             -- the chord onto its inversion voice-by-voice.
+--             a = view (voice v1) v'
+--             b = view (voice v2) v'
+--         fmap (invertAround2 fp1 fp2 . sc . flip subtract (a + b)) v'
 
 
--- | The @T@ operation in "Tonality"
-scaleSteps :: (Functor f) => Int -> VoiceLeading f s
-scaleSteps (fromIntegral -> n) = VoiceLeading $
-  iso (fmap (+ n)) (fmap $ subtract n)
+-- -- | The @t@ operation in "Tonality"
+-- chordalSteps :: (Foldable f, Functor f, KnownNat s, 1 <= s) => Int -> VoiceLeading f s
+-- chordalSteps n = VoiceLeading $
+--   iso
+--     ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
+--         fmap (sc . (+ fromIntegral n)) c'
+--     )
+--     ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
+--         fmap (sc . (subtract $ fromIntegral n)) c'
+--     )
 
--- reMap :: Functor f => Scale m n -> Iso' (f (Chroma m)) (f (Chroma n))
--- reMap sc = iso (fmap (applyScale sc)) (fmap $ applyScale $ invertScale Nearest sc)
 
--- reScale :: forall f m n. Functor f => Scale m n -> VoiceLeading f m -> VoiceLeading f n
--- reScale sc (VoiceLeading f) = VoiceLeading $ from z . cloneIso f . z
---   where
---     z :: Iso' (f (Chroma m)) (f (Chroma n))
---     z = reMap @f sc
+-- -- | The @T@ operation in "Tonality"
+-- scaleSteps :: (Functor f) => Int -> VoiceLeading f s
+-- scaleSteps (fromIntegral -> n) = VoiceLeading $
+--   iso (fmap (+ n)) (fmap $ subtract n)
+
+-- -- reMap :: Functor f => Scale m n -> Iso' (f (Chroma m)) (f (Chroma n))
+-- -- reMap sc = iso (fmap (applyScale sc)) (fmap $ applyScale $ invertScale Nearest sc)
+
+-- -- reScale :: forall f m n. Functor f => Scale m n -> VoiceLeading f m -> VoiceLeading f n
+-- -- reScale sc (VoiceLeading f) = VoiceLeading $ from z . cloneIso f . z
+-- --   where
+-- --     z :: Iso' (f (Chroma m)) (f (Chroma n))
+-- --     z = reMap @f sc
 

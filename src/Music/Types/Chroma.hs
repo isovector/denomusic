@@ -78,6 +78,9 @@ instance KnownNat n => Show (Chroma n) where
 class HasChroma n a | a -> n where
   chromaL :: Lens' a (Chroma n)
 
+instance HasChroma n (Chroma n) where
+  chromaL = id
+
 
 infixl 6 .+, .-
 infixl 7 .*
