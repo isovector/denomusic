@@ -9,6 +9,7 @@ module Music.Types.Scale
   , mkScale
   , mkSomeScale
   , Dict(..)
+  , periodicMap
   ) where
 
 import Data.Typeable
@@ -82,14 +83,26 @@ instance Show (Scale a b) where
   showsPrec d (Compose g f) =
     showParen (d > 9) $ showsPrec 9 g . showString " . " . showsPrec 9 f
 
+periodicMap
+    :: forall m n
+     . (KnownNat m, KnownNat n, m < n)
+    => (Fin m -> Chroma n)
+    -> Chroma m
+    -> Chroma n
+periodicMap f (Chroma (Deg dm) o)
+  = knownInduction @m
+  $ let (oct, pc) = divMod dm $ scaleSize @m
+        (Chroma (Deg dn) o') = f $ toEnum pc
+        (o'', od) = decompAccidental @n o
+    in Chroma (od + Deg (dn + oct * scaleSize @n)) $ o' <> o''
 
 scaleMap :: forall a b. Scale a b -> Deg a -> Chroma b
 scaleMap Id d = Chroma d mempty
-scaleMap (Periodic slots) (Deg d) =
-  knownInduction @a $ knownInduction @b $
-    let (q, pc) = divMod d $ scaleSize @a
-        (fb, accs) = mlookup slots $ fromIntegral pc
-    in Chroma (fromIntegral fb + Deg (q * scaleSize @b)) accs
+scaleMap (Periodic slots) d =
+  knownInduction @b
+    $ periodicMap
+        ((\(pc, a) -> Chroma (fromIntegral pc) a) . mlookup slots)
+    $ Chroma d mempty
 scaleMap Inject (Deg d) = Chroma (Deg d) mempty
 scaleMap (Compose g f) d = do
   let Chroma d' a = scaleMap f d

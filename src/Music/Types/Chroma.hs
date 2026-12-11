@@ -98,6 +98,8 @@ upChroma f (Chroma dm a) = do
       Chroma dn a'' = f dm
   Chroma (dn + n) $ a' <> a''
 
+chromaDeg :: Chroma m -> Deg m
+chromaDeg (Chroma d _) = d
 
 stepIn :: forall a n t. (HasChroma n t, KnownNat a, KnownNat n, n <= a) => Int -> t -> t
 stepIn k = chromaL +~
