@@ -64,7 +64,7 @@ up
     -> Note n
 up f (Note c@(Chroma d _) m) = do
   Note
-    { n_martyria = Derived m d
+    { n_martyria = Derived m f d
     , n_chroma = upChroma f c
     }
 
@@ -74,12 +74,11 @@ up f (Note c@(Chroma d _) m) = do
 -- note (adding accidentals to scale @n@.)
 pull
     :: forall m n
-     . (KnownNat m, KnownNat n, m < n)
-    => (Deg m -> Chroma n)
-    -> Note n
+     . (KnownNat m, KnownNat n)
+    => Note n
     -> Maybe (Note m)
-pull _ (Note _ Primitive) = Nothing
-pull f (Note (Chroma (Deg y) a) (Derived @x m (Deg x))) = do
+pull (Note _ Primitive) = Nothing
+pull (Note (Chroma (Deg y) a) (Derived @x m f (Deg x))) = do
   case cmpNat (Proxy @x) (Proxy @m) of
     EQI -> do
       let Chroma (Deg z) acc = upChroma f $ Chroma (Deg x) mempty
