@@ -22,6 +22,7 @@ import GHC.TypeLits
 import Music.Types.Accidentals
 import Music.Types.Chroma
 import Music.Types.Martyria
+import Music.Types.Scale
 import Music.Types.Deg
 import Data.Generics.Labels ()
 
@@ -59,13 +60,13 @@ noteDeg (Note (Chroma d _) _) = d
 up
     :: forall m n
      . (KnownNat m, KnownNat n, m < n)
-    => (Deg m -> Chroma n)
+    => Scale m n
     -> Note m
     -> Note n
-up f (Note c@(Chroma d _) m) = do
+up sc (Note c@(Chroma d _) m) = do
   Note
-    { n_martyria = Derived m f d
-    , n_chroma = upChroma f c
+    { n_martyria = Derived m sc d
+    , n_chroma = upChroma (scaleMap sc) c
     }
 
 
@@ -78,10 +79,10 @@ pull
     => Note n
     -> Maybe (Note m)
 pull (Note _ Primitive) = Nothing
-pull (Note (Chroma (Deg y) a) (Derived @x m f (Deg x))) = do
+pull (Note (Chroma (Deg y) a) (Derived @x m sc (Deg x))) = do
   case cmpNat (Proxy @x) (Proxy @m) of
     EQI -> do
-      let Chroma (Deg z) acc = upChroma f $ Chroma (Deg x) mempty
+      let Chroma (Deg z) acc = upChroma (scaleMap sc) $ Chroma (Deg x) mempty
           dz = y - z
           (dq, a') = quotRem dz $ scaleSize @n
       pure $
