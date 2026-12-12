@@ -95,12 +95,11 @@ periodicMap
     => (Fin m -> Chroma n)
     -> Chroma m
     -> Chroma n
-periodicMap f (Chroma (Deg dm) o)
+periodicMap f (Chroma (OctPC q pc) o)
   = knownInduction @m
-  $ let (oct, pc) = divMod dm $ scaleSize @m
-        (Chroma (Deg dn) o') = f $ toEnum pc
+  $ let (Chroma (OctPC q' dn) o') = f pc
         (o'', od) = decompAccidental @n o
-    in Chroma (od + Deg (dn + oct * scaleSize @n)) $ o' <> o''
+    in Chroma (od + OctPC (q + q') dn) $ o' <> o''
 
 scaleMap :: forall a b. Scale a b -> Deg a -> Chroma b
 scaleMap Id d = Chroma d mempty
