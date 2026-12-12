@@ -154,51 +154,46 @@ voiceLead from to = VoiceLeading $
         fmap (applyT t sc) v'
     )
 
--- -- TODO(sandy): It's not immediately clear to me whether the inverse direction here is correct
--- expand :: (KnownNat m) => Fin v -> Fin v -> VoiceLeading (Vertical v) m
--- expand src dst = VoiceLeading $ iso (expandF src dst) (contractF src dst)
+-- TODO(sandy): It's not immediately clear to me whether the inverse direction here is correct
+expand :: (KnownNat m) => Fin v -> Fin v -> VoiceLeading (Vertical v) m
+expand src dst = VoiceLeading $ iso (expandF src dst) (contractF src dst)
 
 -- contract :: (KnownNat m) => Fin v -> Fin v -> VoiceLeading (Vertical v) m
 -- contract src dst = invert $ expand src dst
 
 
--- -- | A voice leading that swaps the two voices by moving each towards the
--- -- other.
--- contractF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Note m) -> Vertical v (Note m)
--- contractF x y v =
---   let ax = (getDeg $ chromaDeg $ view (voice x) v, x)
---       by = (getDeg $ chromaDeg $ view (voice y) v, y)
---       (lo, src) = min ax by
---       (hi, dst) = max ax by
---       d = mod (hi - lo) $ scaleSize @m
---    in v & voice src +~ fromIntegral d
---         & voice dst -~ fromIntegral d
+-- | A voice leading that swaps the two voices by moving each towards the
+-- other.
+contractF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Note m) -> Vertical v (Note m)
+contractF x y v =
+  let ax = (getDeg $ noteDeg $ view (voice x) v, x)
+      by = (getDeg $ noteDeg $ view (voice y) v, y)
+      (lo, src) = min ax by
+      (hi, dst) = max ax by
+      d = mod (hi - lo) $ scaleSize @m
+   in v & voice src . chromaL +~ fromIntegral d
+        & voice dst . chromaL -~ fromIntegral d
 
 
--- -- | A voice leading that swaps the two voices by moving each away from the
--- -- other.
--- expandF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Note m) -> Vertical v (Note m)
--- expandF x y v =
---   let ax = (getDeg $ chromaDeg $ view (voice x) v, x)
---       by = (getDeg $ chromaDeg $ view (voice y) v, y)
---       (lo, src) = min ax by
---       (hi, dst) = max ax by
---       d = scaleSize @m - mod (hi - lo) (scaleSize @m)
---    in v & voice src -~ fromIntegral d
---         & voice dst +~ fromIntegral d
+-- | A voice leading that swaps the two voices by moving each away from the
+-- other.
+expandF :: forall m v. (KnownNat m) => Fin v -> Fin v -> Vertical v (Note m) -> Vertical v (Note m)
+expandF x y v =
+  let ax = (getDeg $ noteDeg $ view (voice x) v, x)
+      by = (getDeg $ noteDeg $ view (voice y) v, y)
+      (lo, src) = min ax by
+      (hi, dst) = max ax by
+      d = scaleSize @m - mod (hi - lo) (scaleSize @m)
+   in v & voice src . chromaL -~ fromIntegral d
+        & voice dst . chromaL +~ fromIntegral d
 
 
--- invertAround :: Rational -> Chroma n -> Chroma n
--- invertAround z (Chroma (Deg (fromIntegral -> d)) mods) =
---   Chroma (Deg $ floor $ negate (d - z) + z) $ fmap negate mods
-
-
--- invertAround2
---   :: Chroma n  -- ^ Fixed note 1
---   -> Chroma n  -- ^ Fixed note 2
---   -> Chroma n
---   -> Chroma n
--- invertAround2 fp1 fp2 x = fp1 + fp2 - x
+invertAround2
+  :: Chroma n  -- ^ Fixed note 1
+  -> Chroma n  -- ^ Fixed note 2
+  -> Chroma n
+  -> Chroma n
+invertAround2 fp1 fp2 x = fp1 + fp2 - x
 
 
 -- neoriemannian

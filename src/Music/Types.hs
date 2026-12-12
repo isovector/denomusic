@@ -12,7 +12,7 @@ module Music.Types
   , module Music.Types.Vertical
   ) where
 
-import Control.Lens ((+~))
+import Control.Lens (view, (+~))
 import Data.Monoid
 import Control.Arrow
 import Data.Bool (bool)
@@ -54,9 +54,9 @@ addOctave :: forall n a. (KnownNat n, HasChroma n a) => Octave -> a -> a
 addOctave (Octave o) = chromaL +~ fromIntegral (scaleSize @n * o)
 
 
-clampOctave :: forall s. KnownNat s => (Note s, Note s) -> Time -> MusicF (Attacks (Note s)) (Attacks (Note s))
+clampOctave :: forall s. KnownNat s => (Chroma s, Chroma s) -> Time -> MusicF (Attacks (Note s)) (Attacks (Note s))
 clampOctave (lo, hi) dt = liftSF $ proc (Attacks e rel) -> do
-  let sz = max 1 $ round @Double @Int $ fromIntegral (getDeg $ noteDeg hi - noteDeg lo) / scaleSize @s
+  let sz = max 1 $ round @Double @Int $ fromIntegral (getDeg $ chromaDeg hi - chromaDeg lo) / scaleSize @s
   t <- localTime -< ()
   ef <- futureE -< e
   rec
@@ -65,12 +65,14 @@ clampOctave (lo, hi) dt = liftSF $ proc (Attacks e rel) -> do
     let eo = ef <&> \(n, fut) -> do
           let window = fmap snd $ takeWhile ((<= t + dt) . fst) fut
               n0 = addOctave oprev n
+              c0 = view chromaL n0
+              cprev = view chromaL eprev
               tryJump o' ok =
                 -- Only jump if no upcoming input note (within dt) would
                 -- cross back over the opposite bound under the new octave.
-                bool oprev o' $ all (ok . addOctave o') window
-              o | eprev <= hi && n0 > hi = tryJump (oprev <> Octave (-sz)) (>= lo)
-                | eprev >= lo && n0 < lo = tryJump (oprev <> Octave sz)    (<= hi)
+                bool oprev o' $ all (ok . view chromaL . addOctave o') window
+              o | cprev <= hi && c0 > hi = tryJump (oprev <> Octave (-sz)) (>= lo)
+                | cprev >= lo && c0 < lo = tryJump (oprev <> Octave sz)    (<= hi)
                 | otherwise              = oprev
           (o, addOctave o n)
         e' = fmap snd eo

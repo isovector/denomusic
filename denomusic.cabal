@@ -37,7 +37,6 @@ library
       DenoMusic.Play
       DenoMusic.ToNotes
       DenoMusic.Types
-      Ex.AutomaticVoiceLeading
       Ex.DyadExpansion
       Ex.Rhythm
       FRP
