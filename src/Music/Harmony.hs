@@ -11,7 +11,7 @@ module Music.Harmony
 
 import Data.These
 import Data.Functor
-import Control.Lens ((+~), (&), view, (-~), (.~), over, to)
+import Control.Lens ((+~), (&), view, (-~), (.~), over, to, from)
 import Data.Bool
 import Data.Fin (knownInduction, Induction)
 import Data.Foldable
@@ -224,6 +224,16 @@ neoriemannian v1 v2 = VoiceLeading $ selfDual $ \v -> do
         fmap (invertAround2 fp1 fp2 . sc . flip subtract (a + b)) v'
 
 
+neoriemannian2
+  :: forall s c v
+   . (KnownNat v, KnownNat c, KnownNat s, 1 <= s)
+  => Scale c s
+  -> Fin v
+  -> Fin v
+  -> VoiceLeading (Vertical v) c
+neoriemannian2 sc v1 v2 = VoiceLeading $ reMap sc . voiceLeadingIso (neoriemannian v1 v2) . from (reMap sc)
+
+
 -- | The @t@ operation in "Tonality"
 chordalSteps :: (Foldable f, Functor f, KnownNat s, 1 <= s) => Int -> VoiceLeading f s
 chordalSteps n = VoiceLeading $
@@ -240,4 +250,14 @@ chordalSteps n = VoiceLeading $
 scaleSteps :: (Functor f) => Int -> VoiceLeading f s
 scaleSteps (fromIntegral -> n) = VoiceLeading $
   iso (fmap (.+ n)) (fmap (.- n))
+
+
+reMap :: Functor f => KnownNat m => Scale m n -> Iso' (f (Note m)) (f (Note n))
+reMap sc = iso (fmap (up sc)) (fmap $ down sc)
+
+-- -- reScale :: forall f m n. Functor f => Scale m n -> VoiceLeading f m -> VoiceLeading f n
+-- -- reScale sc (VoiceLeading f) = VoiceLeading $ from z . cloneIso f . z
+-- --   where
+-- --     z :: Iso' (f (Chroma m)) (f (Chroma n))
+-- --     z = reMap @f sc
 

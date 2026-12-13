@@ -11,10 +11,13 @@ vls :: SF i (Event (VoiceLeading (Vertical 3) 7))
 vls = accum mempty <<< arr (fmap (<>)) <<<
   ( discrete
       [ (0, mempty)
-      , (2, voiceLead 0 4)
+      , (1, voiceLead 0 4)
+      , (2, neoriemannian2 diatonic 0 2)
       , (3, voiceLead 0 4)
+      , (4, neoriemannian2 diatonic 0 2)
       , (5, voiceLead 0 4)
-      , (6, voiceLead 0 4)
+      , (6, neoriemannian2 diatonic 0 1)
+      , (7, voiceLead 0 4)
       ]
   )
 
@@ -27,6 +30,6 @@ song = proc _ -> do
 
 main :: IO ()
 main = do
-  toPdf song
+  toPdf' defaultNotationOptions { no_staves = DiatonicStaff } song
   play song
 
