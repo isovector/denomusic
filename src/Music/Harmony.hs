@@ -103,22 +103,28 @@ intrinsic voiced k = knownInduction @c $ do
   withSomeSNat (fromIntegral n) $ \case
     Nothing -> error "impossble!"
     Just (SNat :: SNat ins) -> knownInduction @ins $ do
-      let accDown :: Accidentals c Int -> Accidentals ins Int
-          accUp   :: Accidentals ins Int -> Accidentals c Int
-          (accDown, accUp) =
+      let accUp :: Accidentals ins Int -> Accidentals c Int
+          accUp =
             case cmpNat (Proxy @ins) (Proxy @c) of
-              LTI -> (weaken, fst . decompAccidental)
-              EQI -> (id, id)
+              LTI -> fst . decompAccidental
+              EQI -> id
               GTI -> error "intrinsic: impossible"
       k
         (Proxy @ins)
-        (\(Chroma (OctPC q pc) a) -> do
+        (\(Chroma (OctPC q pc) a) ->
+          -- Here we're mapping back out of the continuation, so if we have an
+          -- accidental here it's due to one being added on the @Chroma ins@.
           (pcs !! fromIntegral pc) & chromaL +~ Chroma (OctPC q 0) (accUp a)
         )
-        $ voiced <&> \x@(Note (Chroma (OctPC q _) a) _) ->
+        $ voiced <&> \x@(Note (Chroma (OctPC q _) _a) _) ->
+            -- Note that @_a@ must be unused here, because we have already
+            -- folded it into @pcSet@. There was a previous bug where we didn't
+            -- do that, which meant the accidentals got double counted ---
+            -- added by both the pcSet and the @Chroma@ that this function
+            -- produces.
             Chroma
               (Deg $ S.findIndex (over chromaL normalizeChroma x) pcSet + q * scaleSize @ins)
-              (accDown a)
+              mempty
 
 
 newtype VoiceLeading f s = VoiceLeading
