@@ -9,6 +9,7 @@ module Music.Types.Note
   , up
   , down
   , pull
+  , alignWithNote
   , (.+)
   , (.-)
   , (.*)
@@ -16,6 +17,7 @@ module Music.Types.Note
   , type (<)
   ) where
 
+import Data.These
 import Data.Proxy
 import Data.Group (invert)
 import Data.Kind
@@ -121,4 +123,8 @@ down sc n@(Note c _) =
   case pull n of
     Just m -> m
     Nothing -> Note (invertScale sc c) Primitive
+
+alignWithNote :: (forall a. Num a => These a a -> a) -> Note n -> Note n -> Note n
+alignWithNote k (Note c1 m1) (Note c2 m2) =
+  Note (k $ These c1 c2) $ alignWithMartyria k m1 m2
 

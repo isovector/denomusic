@@ -9,8 +9,9 @@ module Music.Harmony
   , Group(..)
   ) where
 
+import Data.These
 import Data.Functor
-import Control.Lens ((+~), (%~), (&), view, (-~), (.~), over)
+import Control.Lens ((+~), (&), view, (-~), (.~), over, to)
 import Data.Bool
 import Data.Fin (knownInduction, Induction)
 import Data.Foldable
@@ -60,8 +61,8 @@ instance Num (T c s) where
 
 
 lead :: forall c s. (KnownNat c, KnownNat s) => Deg s -> Deg s -> T c s
-lead (Deg from) (Deg to) =
-  let i = to - from
+lead (Deg src) (Deg dst) =
+  let i = dst - src
       c = scaleSize @c
       s = scaleSize @s
 
@@ -141,16 +142,16 @@ voiceLead
     => Deg s
     -> Deg s
     -> VoiceLeading f s
-voiceLead from to = VoiceLeading $
+voiceLead src dst = VoiceLeading $
   iso
     ( \voiced ->
       intrinsic voiced $ \(Proxy @ins) sc v' -> do
-        let t = lead @ins from to
+        let t = lead @ins src dst
         fmap (applyT t sc) v'
     )
     ( \voiced ->
       intrinsic voiced $ \(Proxy @ins) sc v' -> do
-        let t = lead @ins to from
+        let t = lead @ins dst src
         fmap (applyT t sc) v'
     )
 
@@ -189,61 +190,54 @@ expandF x y v =
 
 
 invertAround2
-  :: Chroma n  -- ^ Fixed note 1
-  -> Chroma n  -- ^ Fixed note 2
-  -> Chroma n
-  -> Chroma n
-invertAround2 fp1 fp2 x = fp1 + fp2 - x
+  :: Note n  -- ^ Fixed note 1
+  -> Note n  -- ^ Fixed note 2
+  -> Note n
+  -> Note n
+invertAround2 fp1 fp2
+  = alignWithNote (these (error "no x") (error "no fps") (-))
+  $ alignWithNote (these id id (+)) fp1 fp2
 
 
--- neoriemannian
---   :: forall s v
---    . (KnownNat v, KnownNat s, 1 <= s)
---   => Fin v
---   -> Fin v
---   -> VoiceLeading (Vertical v) s
--- neoriemannian v1 v2 = VoiceLeading $ selfDual $ \v -> do
---   let fp1 = view (voice v1) v
---       fp2 = view (voice v2) v
---   case normalizeChroma fp1 == normalizeChroma fp2 of
---     True ->
---       fmap (invertAround2 fp1 fp2) v
---         & voice v1 .~ fp1
---         & voice v2 .~ fp2
---     False ->
---       intrinsic v $ \(Proxy @ins) sc v' -> knownInduction @ins $ do
---         let -- Reflect in chord-degree space so that the fixed points swap,
---             -- then reflect in pitch space so they swap back. The composite
---             -- fixes both chosen voices exactly and is monotone, so it maps
---             -- the chord onto its inversion voice-by-voice.
---             a = view (voice v1) v'
---             b = view (voice v2) v'
---         fmap (invertAround2 fp1 fp2 . sc . flip subtract (a + b)) v'
+neoriemannian
+  :: forall s v
+   . (KnownNat v, KnownNat s, 1 <= s)
+  => Fin v
+  -> Fin v
+  -> VoiceLeading (Vertical v) s
+neoriemannian v1 v2 = VoiceLeading $ selfDual $ \v -> do
+  let fp1 = view (voice v1) v
+      fp2 = view (voice v2) v
+  case view (chromaL . to normalizeChroma) fp1 == view (chromaL . to normalizeChroma) fp2 of
+    True ->
+      fmap (invertAround2 fp1 fp2) v
+        & voice v1 .~ fp1
+        & voice v2 .~ fp2
+    False ->
+      intrinsic v $ \(Proxy @ins) sc v' -> knownInduction @ins $ do
+        let -- Reflect in chord-degree space so that the fixed points swap,
+            -- then reflect in pitch space so they swap back. The composite
+            -- fixes both chosen voices exactly and is monotone, so it maps
+            -- the chord onto its inversion voice-by-voice.
+            a = view (voice v1) v'
+            b = view (voice v2) v'
+        fmap (invertAround2 fp1 fp2 . sc . flip subtract (a + b)) v'
 
 
--- -- | The @t@ operation in "Tonality"
--- chordalSteps :: (Foldable f, Functor f, KnownNat s, 1 <= s) => Int -> VoiceLeading f s
--- chordalSteps n = VoiceLeading $
---   iso
---     ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
---         fmap (sc . (+ fromIntegral n)) c'
---     )
---     ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
---         fmap (sc . (subtract $ fromIntegral n)) c'
---     )
+-- | The @t@ operation in "Tonality"
+chordalSteps :: (Foldable f, Functor f, KnownNat s, 1 <= s) => Int -> VoiceLeading f s
+chordalSteps n = VoiceLeading $
+  iso
+    ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
+        fmap (sc . (+ fromIntegral n)) c'
+    )
+    ( \c -> intrinsic c $ \(Proxy @ins) sc c' ->
+        fmap (sc . (subtract $ fromIntegral n)) c'
+    )
 
 
--- -- | The @T@ operation in "Tonality"
--- scaleSteps :: (Functor f) => Int -> VoiceLeading f s
--- scaleSteps (fromIntegral -> n) = VoiceLeading $
---   iso (fmap (+ n)) (fmap $ subtract n)
-
--- -- reMap :: Functor f => Scale m n -> Iso' (f (Chroma m)) (f (Chroma n))
--- -- reMap sc = iso (fmap (applyScale sc)) (fmap $ applyScale $ invertScale Nearest sc)
-
--- -- reScale :: forall f m n. Functor f => Scale m n -> VoiceLeading f m -> VoiceLeading f n
--- -- reScale sc (VoiceLeading f) = VoiceLeading $ from z . cloneIso f . z
--- --   where
--- --     z :: Iso' (f (Chroma m)) (f (Chroma n))
--- --     z = reMap @f sc
+-- | The @T@ operation in "Tonality"
+scaleSteps :: (Functor f) => Int -> VoiceLeading f s
+scaleSteps (fromIntegral -> n) = VoiceLeading $
+  iso (fmap (.+ n)) (fmap (.- n))
 

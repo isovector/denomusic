@@ -2,15 +2,17 @@
 
 module Music.Types.Martyria
   ( Martyria (..)
+  , alignWithMartyria
   ) where
 
-import Music.Types.Scale
 import Data.Kind
 import Data.OrdI
 import Data.Proxy
+import Data.These
 import Data.Type.Ord
 import GHC.TypeLits
 import Music.Types.Deg
+import Music.Types.Scale
 
 
 type Martyria :: Nat -> Type
@@ -48,3 +50,24 @@ instance Show SomeDeg where
 collectDegs :: Martyria n -> [SomeDeg]
 collectDegs Primitive = []
 collectDegs (Derived m _ d) = SomeDeg d : collectDegs m
+
+
+alignWithMartyria
+  :: (forall m. (KnownNat m) => These (Deg m) (Deg m) -> Deg m)
+  -> Martyria n
+  -> Martyria n
+  -> Martyria n
+alignWithMartyria _ Primitive Primitive = Primitive
+alignWithMartyria k (Derived m1 s1 d1) Primitive = Derived (alignWithMartyria k m1 Primitive) s1 $ k $ This d1
+alignWithMartyria k Primitive (Derived m2 s2 d2) = Derived (alignWithMartyria k Primitive m2) s2 $ k $ That d2
+alignWithMartyria k (Derived @m1 m1 s1 d1) (Derived @m2 m2 s2 d2) =
+  case cmpNat (Proxy @m1) (Proxy @m2) of
+    LTI -> error "dropping m1"
+    GTI -> error "dropping m2"
+    EQI ->
+      case s1 == s2 of
+        True -> Derived (alignWithMartyria k m1 m2) s1 $ k $ These d1 d2
+        False ->
+          -- TODO(sandy): is this actually a problem?
+          error "aligning two notes with different scales"
+
