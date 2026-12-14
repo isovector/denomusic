@@ -9,7 +9,6 @@ module Music.Types.Accidentals
   , getAccidental
   , weaken
   , decompAccidental
-  , unsafeAccidental
   ) where
 
 import Data.Functor.Apply
@@ -84,8 +83,5 @@ strengthen :: forall m n. (KnownNat n, m < n) => Accidentals m Int -> Accidental
 strengthen (Accidentals a) = Accidentals $ IM.filterWithKey (\k _ -> k > scaleSize @n) a
 
 accidental :: forall n m a. (KnownNat m, KnownNat n, m < n) => a -> Accidentals m a
-accidental = unsafeAccidental @n
-
-unsafeAccidental :: forall n m a. KnownNat n => a -> Accidentals m a
-unsafeAccidental = Accidentals . IM.singleton (scaleSize @n)
+accidental = Accidentals . IM.singleton (scaleSize @n)
 

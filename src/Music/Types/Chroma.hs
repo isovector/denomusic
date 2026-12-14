@@ -22,11 +22,7 @@ data Chroma n = Chroma
   { c_deg :: Deg n
   , c_acc :: Accidentals n Int
   }
-  deriving stock (Generic, Eq)
-
-instance KnownNat n => Ord (Chroma n) where
-  compare (Chroma (Deg n1) a1) (Chroma (Deg n2) a2) =
-    compare (a1 <> unsafeAccidental @n n1) (a2 <> unsafeAccidental @n n2)
+  deriving stock (Generic, Eq, Ord)
 
 instance Num (Chroma n) where
   fromInteger n = Chroma (fromInteger n) mempty

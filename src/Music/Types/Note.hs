@@ -17,19 +17,20 @@ module Music.Types.Note
   , type (<)
   ) where
 
-import Data.These
-import Data.Proxy
+import Data.Function (on)
+import Data.Generics.Labels ()
 import Data.Group (invert)
 import Data.Kind
+import Data.Proxy
+import Data.These
 import Data.Type.Ord
 import GHC.Generics (Generic)
 import GHC.TypeLits
 import Music.Types.Accidentals
 import Music.Types.Chroma
+import Music.Types.Deg
 import Music.Types.Martyria
 import Music.Types.Scale
-import Music.Types.Deg
-import Data.Generics.Labels ()
 
 
 -- | A 'Note' is a 'Chroma', as well as its martyria (derivation). The martyria
@@ -43,7 +44,13 @@ data Note n = Note
     -- scale transformatios, which is necessary for computing a proper spelling
     -- of it. Invariant: all keys in this map are less than @n@.
   }
-  deriving stock (Generic, Eq, Ord)
+  deriving stock (Generic)
+
+instance Eq (Note n) where
+  (==) = on (==) n_chroma
+
+instance Ord (Note n) where
+  compare = on compare n_chroma
 
 instance KnownNat n => Show (Note n) where
   showsPrec p = showsPrec p . n_chroma
