@@ -20,7 +20,7 @@ divergence = stimes @_ @Int 24 $ foldMap (note 0.25)
 song :: Music (Vertical 2 (Attacks (Note 7)))
 song = proc _ -> do
   vl <- holdM <<< divergence
-  b <- stimes 2 $ scale (1/8) $ fraction (hit 3) (hit 4)
+  b <- stimes 2 $ scale (1/8) $ fraction (<>) (hit 4) (hit 3)
   [: n <- applyVoiceLeading vl (chord triad)
      | clampOctave (-9, 0) 0.5 -< n <$ b
      , clampOctave (0, 7)  0.5 -< n <$ b
