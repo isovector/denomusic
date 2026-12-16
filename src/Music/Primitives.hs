@@ -3,6 +3,8 @@ module Music.Primitives
   , duration
   ) where
 
+import Control.Lens hiding (at, use)
+import Data.Generics.Labels ()
 import Music.Types.Music
 import FRP hiding (Span(..))
 
@@ -33,8 +35,22 @@ scale t (MusicF (Duration d, sf)) =
   MusicF (Duration (d * Time t), stretch t sf)
 
 
-holdM :: Monoid a => MusicF (Attacks a) a
-holdM = MusicF $ pure $ proc x -> do
-  a <- hold mempty <<< accum mempty -< fmap (<>) $ a_attacks x
-  returnA -< a
+class IsEvent t where
+  eventL :: Lens (t a) (t b) (Event a) (Event b)
+
+instance IsEvent Event where
+  eventL = id
+
+instance IsEvent Attacks where
+  eventL = #a_attacks
+
+
+holdM :: (IsEvent f) => a -> MusicF (f a) a
+holdM a = MusicF $ pure $ proc x ->
+  hold a -< view eventL x
+
+
+holdAccumM :: (IsEvent f, Monoid a) => MusicF (f a) a
+holdAccumM = MusicF $ pure $ proc x ->
+  hold mempty <<< accum mempty -< fmap (<>) $ view eventL x
 
