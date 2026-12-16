@@ -1,7 +1,10 @@
-module Music.Primitives where
+module Music.Primitives
+  ( module Music.Primitives
+  , duration
+  ) where
 
 import Music.Types.Music
-import FRP
+import FRP hiding (Span(..))
 
 
 note :: Time -> a -> Music (Attacks a)
@@ -23,10 +26,6 @@ rest :: Time -> Music (Attacks a)
 rest t = MusicF $ (Duration t,) $ proc _ -> do
   rel <- at 0 ()
   returnA -< Attacks NoEvent rel
-
-
-duration :: MusicF a b -> Time
-duration = unDuration . fst . unMusicF
 
 
 scale :: Rational -> MusicF x a -> MusicF x a

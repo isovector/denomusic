@@ -74,6 +74,13 @@ spanning = proc (Attacks a end) ->
     ) -< fmap Just a <|> Nothing <$ end
 
 
+duration :: MusicF a b -> Time
+duration = unDuration . fst . unMusicF
+
+
 getMusic :: MusicF x (Attacks a) -> SF x (Event (Span a))
-getMusic m = spanning <<< snd (unMusicF m)
+getMusic m = spanning <<< proc x -> do
+  Attacks as rs <- snd $ unMusicF m -< x
+  end <- at (duration m) ()
+  returnA -< Attacks as $ rs <|> end
 
