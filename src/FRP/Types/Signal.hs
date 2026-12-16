@@ -177,7 +177,7 @@ fromZero (Signal a0 as) =
 --
 -- This is implemented by terminating after 10ms of trying.
 terminating :: a -> Maybe a
-terminating a = unsafePerformIO (timeout 100_000 (evaluate a))
+terminating a = unsafePerformIO (timeout 100_000_000 (evaluate a))
 
 atS :: Time -> a -> Signal (Event a)
 atS t a = mkDiscrete [(t, a)]

@@ -5,8 +5,10 @@ module Music.Types.Music where
 import Control.Applicative
 import Control.Arrow.Transformer.Static
 import Control.Category (Category)
+import Data.Align
 import Data.Maybe
 import Data.Semigroup
+import Data.These
 import FRP hiding (duration)
 import GHC.Generics
 
@@ -30,6 +32,14 @@ data Attacks a = Attacks
 instance Alternative Attacks where
   empty = Attacks empty empty
   Attacks a1 r1 <|> Attacks a2 r2 = Attacks (a1 <|> a2) (r1 <|> r2)
+
+instance Semialign Attacks where
+  align (Attacks a1 r1) (Attacks a2 r2) = Attacks (align a1 a2) (r1 <> r2)
+
+instance Unalign Attacks where
+  unalign (Attacks a r) =
+    let (x, y) = unalign a
+     in (Attacks x r, Attacks y r)
 
 
 newtype MusicF a b = MusicF

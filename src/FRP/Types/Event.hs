@@ -4,6 +4,7 @@ module FRP.Types.Event
   , event
   ) where
 
+import Data.Align
 import Control.Applicative
 import GHC.Generics
 
@@ -11,7 +12,8 @@ newtype Event a = MkEvent
   { eventToMaybe :: Maybe a
   }
   deriving stock (Foldable, Traversable, Generic)
-  deriving newtype (Functor, Applicative, Monad, Eq, Ord, Show, Alternative)
+  deriving newtype
+    (Functor, Applicative, Monad, Eq, Ord, Show, Alternative, Semialign, Unalign)
 
 {-# COMPLETE Event, NoEvent #-}
 pattern Event :: a -> Event a

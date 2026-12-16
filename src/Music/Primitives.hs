@@ -20,6 +20,13 @@ use t = MusicF $ (Duration t,) $ proc a -> do
   returnA -< Attacks (a <$ att) rel
 
 
+using :: Time -> (a -> b) -> MusicF a (Attacks b)
+using t f = MusicF $ (Duration t,) $ proc a -> do
+  att <- at 0 ()
+  rel <- at t ()
+  returnA -< Attacks (f a <$ att) rel
+
+
 hit :: Time -> Music (Attacks ())
 hit = flip note ()
 
