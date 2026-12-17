@@ -2,6 +2,8 @@
 
 module Music.Types.Music where
 
+import Data.Map qualified as M
+import Data.Map (Map)
 import Control.Applicative
 import Control.Arrow.Transformer.Static
 import Control.Category (Category)
@@ -73,7 +75,7 @@ type Music a = forall x. MusicF x a
 spanning :: SF (Attacks a) (Event (Span a))
 spanning = proc (Attacks a end) ->
   ev2ev
-    (\es -> catMaybes
+    (\(M.assocs -> es) -> M.fromList $ catMaybes
       $ zipWith
           (\(t1, ema) (t2, _) -> case ema of
             Just a -> Just (t1, Span (t2 - t1) a)

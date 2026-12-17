@@ -14,6 +14,7 @@ module DenoMusic.ToNotes
 
 import Control.Category
 import Data.Foldable
+import Data.Map qualified as M
 import Data.Set (Set)
 import Euterpea qualified as E
 import FRP (stretchS)
@@ -115,7 +116,7 @@ instance ToNotes n o => ToNotes n (Signal (Event o)) where
           let onset = unTime t
               m     = noteAt @n dur a
            in (E.rest (onset - now) E.:+: m) E.:+: go (onset + E.dur m) es
-     in go 0 $ events $ stretchS dur v
+     in go 0 $ M.assocs $ events $ stretchS dur v
 
 instance ToNotes n (Signal a) => ToNotes n (SF () a) where
   toNotes = toNotes @n . fmap (flip runSF $ pure ())

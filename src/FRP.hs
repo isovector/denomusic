@@ -15,9 +15,7 @@ import Control.Arrow
 import Control.Category
 import Control.Monad
 import Data.Bool
-import Data.Coerce
-import Data.Functor
-import Data.Functor.Identity
+import Data.Map qualified as M
 import Data.Maybe
 import Data.Monoid
 import Data.Ratio
@@ -28,21 +26,14 @@ import Prelude hiding (id, (.))
 
 
 hold :: a -> SF (Event a) a
-hold a0
-  = SF
-  $ mkSteps a0
-  . scanSteps (\a -> event a id) a0
+hold a0 = SF $ mkSteps a0 . events
 
 
 fhold :: a -> SF (Event a) a
-fhold a0 = SF $ \s -> do
-  case eventsTerminating s of
-    [] -> Signal (const a0) mempty
-    ((t, a) : as) ->
-      mkSteps a $ zip (t : fmap fst as) $ fmap snd as <> [a0]
+fhold a0 = SF $ fmkSteps a0 . events
 
 at :: Time -> a -> SF x (Event a)
-at t a = discrete $ pure (t, a)
+at t a = discrete $ M.singleton t a
 
 at' :: Time -> SF i (Event i)
 at' t = proc i -> do
@@ -64,7 +55,7 @@ now :: a -> SF x (Event a)
 now = at 0
 
 never :: SF x (Event a)
-never = discrete []
+never = discrete mempty
 
 offset :: Time -> SF a a
 offset dt = SF $ \input ->

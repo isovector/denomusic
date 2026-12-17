@@ -2,11 +2,11 @@
 
 module FRP.Types.SF where
 
+import Data.Map (Map)
 import Control.Applicative (WrappedArrow(..))
 import Control.Arrow
 import Control.Category
 import Data.Functor
-import Data.MemoTrie
 import Data.Monoid
 import FRP.Types.Time
 import FRP.Types.Signal
@@ -30,7 +30,7 @@ instance Arrow SF where
 
 instance ArrowLoop SF where
   loop (SF f) = SF $ \a -> do
-    let b = Signal (memo $ \t -> snd $ sample out t) []
+    let b = Signal (snd . sample out) mempty
         out = f $ liftA2 (,) a b
     fmap fst out
 
@@ -39,23 +39,11 @@ instance ArrowApply SF where
     let sf' = fmap fst s
         sb = fmap snd s
         cc = fmap (flip runSF sb) sf'
-    Signal (memo $ \t -> sample (sample cc t) t) []
-
-
-sample :: Signal a -> Time -> a
-sample (Signal fa []) t = fa t
-sample (Signal fa ((t0, sa) : as)) t =
-  case compare t t0 of
-    LT -> fa t
-    EQ ->
-      case sa of
-        Segment Nothing f -> f t
-        Segment (Just a) _ -> a
-    GT -> sample (Signal (segment sa) as) t
+    Signal (\t -> sample (sample cc t) t) mempty
 
 instance Foldable (SF ()) where
-  foldMap f = foldMap (f . snd) . observeV
+  foldMap f = foldMap f . observeV
 
-observeV :: SF () (a) -> [(Time, a)]
-observeV sf = values $ runSF sf (pure ())
+observeV :: SF () (a) -> Map Time a
+observeV sf = values $ runSF sf $ pure ()
 
