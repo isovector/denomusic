@@ -38,7 +38,6 @@ library
       DenoMusic.ToNotes
       DenoMusic.Types
       Ex.DyadExpansion
-      Ex.Rhythm
       FRP
       FRP.Primitives
       FRP.Types
@@ -52,7 +51,6 @@ library
       Music.Harmony
       Music.Primitives
       Music.Schillinger
-      Music.TimeSig
       Music.Types
       Music.Types.Accidentals
       Music.Types.Chroma
@@ -60,7 +58,6 @@ library
       Music.Types.Martyria
       Music.Types.Music
       Music.Types.Note
-      Music.Types.Rhythm
       Music.Types.Scale
       Music.Types.Vertical
   other-modules:

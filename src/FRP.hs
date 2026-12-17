@@ -41,13 +41,6 @@ fhold a0 = SF $ \s -> do
     ((t, a) : as) ->
       mkSteps a $ zip (t : fmap fst as) $ fmap snd as <> [a0]
 
-
-every :: Time -> a -> SF x (Event a)
-every dur a = discrete $ zip (iterate (+ dur) 0) $ repeat a
-
-rhythm :: [Time] -> a -> SF x (Event a)
-rhythm durs a = discrete $ zip (scanl (+) 0 $ cycle durs) $ repeat a
-
 at :: Time -> a -> SF x (Event a)
 at t a = discrete $ pure (t, a)
 
@@ -147,73 +140,8 @@ diffs = proc e -> do
   aprev <- hold 0 <<< offset epsilon -< e
   returnA -< fmap (\x anew -> anew + (x - aprev)) e
 
-
-attractor :: Fractional a => Time -> SF (Event a, Event a) (Event a)
-attractor (Time dur) = proc (ea, eatt) -> do
-  t <- localTime -< ()
-  (t_at, a_attr) <- fhold (99999, 0) <<< offset epsilon -< fmap (t, ) eatt
-  let (Time dt) = t_at - t
-  eda <- diffs -< ea
-  accum 0 -< eda <&> \da ->
-    case dt >= 0 && dt <= dur of
-      True -> lerp (fromRational $ dt / dur) a_attr
-      False -> da
-
 lerp :: (Real b, Fractional a) => b -> a -> a -> a
 lerp x lo hi = (1 - realToFrac x) * lo + realToFrac x * hi
-
-
-discreteTime :: Time -> SF x (Event Time)
-discreteTime rate = proc _ -> do
-  t <- localTime -< ()
-  e <- every rate () -< ()
-  returnA -< t <$ e
-
-
--- | Continuously lerp between events.
-smoothly
-    :: (Applicative f, Integral a, Fractional b)
-    => SF (Event (f a)) (f b)
-smoothly = proc es -> do
-  t <- localTime -< ()
-  let ets = fmap (\e -> (t, fmap fromIntegral e)) es
-  rec
-    ~e0@(t0, fa0) <- hold  e' -<< ets
-    ~e'@(t', fa') <- fhold e0 -<< ets
-  returnA -<
-    case t' - t0 == 0 of
-      True -> fa0
-      False ->
-        lerp ((t - t0) / (t' - t0))
-          <$> fa0
-          <*> fa'
-
-
-smoothly1 :: forall a b. (Integral a, Fractional b) => SF (Event a) b
-smoothly1 = coerce $ smoothly @Identity @a @b
-
-
--- | Compute the 'Event's that would have to happen in between the existing
--- event stream in order to give continuous enumerable motion from one to the
--- next.
-inBetween :: (Enum a, Ord a) => SF (Event a) (Event a)
-inBetween = evByEv $ \(t1, a1) (t2, a2) -> do
-  let as =
-        zip [1..] $ case compare a1 a2 of
-          LT -> enumFromTo (succ a1) (pred a2)
-          GT -> reverse $ enumFromTo (succ a2) (pred a1)
-          EQ -> mempty
-  let dt = (t2 - t1) / (fromIntegral (length as) + 1)
-  (ix, a) <- as
-  pure (t1 + fromIntegral @Int ix * dt, a)
-
-
--- | Keep the existing events as 'Right's; compute their 'inBetween's as
--- 'Left's.
-continuation :: (Enum a, Ord a) => SF (Event a) (Event (Either a a))
-continuation = proc es -> do
-  es' <- inBetween -< es
-  returnA -< fmap Right es <> fmap Left es'
 
 msumE :: Monoid a => SF (Event a) a
 msumE = foldMapE id

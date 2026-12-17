@@ -40,24 +40,8 @@ ev2ev f = SF $ \input ->
   unionClock input $ mkDiscrete $ f $ events input
 
 
-evStream :: ([(Time, Event a)] -> [(Time, Event b)]) -> SF (Event a) (Event b)
-evStream f = SF $ mkDiscrete . mapMaybe (traverse eventToMaybe) . f . values
-
-
-evByEv :: ((Time, a) -> (Time, a) -> [(Time, b)]) -> SF (Event a) (Event b)
-evByEv f = SF $ \s -> do
-  let es = events s
-  mkDiscrete $ concat $ zipWith f es $ drop 1 es
-
-
 observe :: SF () (Event a) -> [(Time, a)]
 observe sf = events $ runSF sf (pure ())
-
--- | Generate an event by sampling at local time 0.
-dynamicE :: SF (Time, a) (a, Event ())
-dynamicE = SF $ \s -> do
-  let (t, a) = sample s 0
-  fmap (a, ) $ mkDiscrete $ pure (t, ())
 
 
 switch :: SF a (b, Event c) -> (c -> SF a b) -> SF a b
@@ -70,23 +54,4 @@ switch (SF f) k = SF $ \sig -> do
         -- Make sure we sample the new signal relative to t0!
         invmapTime (subtract t0) (+ t0) sig
     Nothing -> sig'1
-
-constS :: Signal a -> SF x a
-constS = SF . const
-
-switchS :: Signal (a, Event b) -> (b -> Signal a) -> Signal a
-switchS s k = runSF (switch (constS s) $ constS . k) $ pure ()
-
-export
-    :: (Time, Time)
-    -> SF () (Event (Span a))
-    -> [(Interval Time, a)]
-export (lo, hi)
-  = fmap (\(time, Span d o) -> do
-      let t = time - lo
-      (Interval t $ t + d, o)
-        )
-  . takeWhile ((< hi) . fst)
-  . dropWhile ((< lo) . fst)
-  . observe
 

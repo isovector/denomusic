@@ -29,18 +29,6 @@ import Music.Types.Scale
 import Music.Types.Vertical
 
 
-latestOf :: SF (Event a) (Event a)
-latestOf = ev2ev $ \case
-  [] -> []
-  xs -> [last xs]
-
-
-dropShorterThan :: Time -> SF (Event a) (Event a)
-dropShorterThan dt = evByEv $ \(t, a) (t', _) ->
-  case t' - t >= dt of
-    True -> pure (t, a)
-    False -> mempty
-
 liftSF :: SF a b -> MusicF a b
 liftSF = MusicF . pure
 
